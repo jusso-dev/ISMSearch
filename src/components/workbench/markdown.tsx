@@ -1,23 +1,68 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { controlHref, normaliseControlId } from "@/components/control-id";
 
-function renderInlineMarkdown(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
+const INLINE_PATTERN =
+  /(\*\*[^*\n]+\*\*|`[^`\n]+`|\bISM-(?:\d{1,5}|[A-Z0-9]+(?:-[A-Z0-9]+)+)\b|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\*[^*\n]+\*)/g;
+
+function renderControlLinks(text: string, keyPrefix: string): ReactNode {
+  const parts = text.split(/(\bISM-(?:\d{1,5}|[A-Z0-9]+(?:-[A-Z0-9]+)+)\b)/g).filter(Boolean);
+  if (parts.length === 1 && !/^ISM-/i.test(parts[0])) return text;
   return parts.map((part, index) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    const id = /^ISM-/i.test(part) ? normaliseControlId(part) : null;
+    if (id) {
+      return (
+        <Link
+          key={`${keyPrefix}-${index}`}
+          href={controlHref(id)}
+          className="font-semibold tabular-nums text-[var(--accent-strong)] underline decoration-[oklch(0.52_0.12_158_/_0.45)] underline-offset-2 hover:decoration-[var(--accent-strong)]"
+        >
+          {part}
+        </Link>
+      );
     }
-    if (part.startsWith("`") && part.endsWith("`")) {
+    return <span key={`${keyPrefix}-${index}`}>{part}</span>;
+  });
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const parts = text.split(INLINE_PATTERN).filter(Boolean);
+  return parts.map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={index}>{renderControlLinks(part.slice(2, -2), `b-${index}`)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return (
         <code key={index} className="rounded bg-[var(--paper-2)] px-1 py-0.5 text-sm">
           {part.slice(1, -1)}
         </code>
       );
     }
+    if (
+      ((part.startsWith("_") && part.endsWith("_")) || (part.startsWith("*") && part.endsWith("*"))) &&
+      part.length > 2
+    ) {
+      return <em key={index}>{renderControlLinks(part.slice(1, -1), `i-${index}`)}</em>;
+    }
+    if (/^ISM-/i.test(part)) {
+      const id = normaliseControlId(part);
+      if (id) {
+        return (
+          <Link
+            key={index}
+            href={controlHref(id)}
+            className="font-semibold tabular-nums text-[var(--accent-strong)] underline decoration-[oklch(0.52_0.12_158_/_0.45)] underline-offset-2 hover:decoration-[var(--accent-strong)]"
+          >
+            {part}
+          </Link>
+        );
+      }
+    }
     return <span key={index}>{part}</span>;
   });
 }
 
-/** Minimal, safe markdown renderer (headings, lists, bold, inline code) for streamed model output. */
+/** Minimal, safe markdown renderer (headings h1-h3, lists, bold, italic, inline code, ISM links) for streamed model output. */
 export function MarkdownPreview({ content }: { content: string }) {
   const lines = content.split("\n");
   const elements: ReactNode[] = [];
@@ -46,6 +91,15 @@ export function MarkdownPreview({ content }: { content: string }) {
     const trimmed = line.trim();
     if (!trimmed) {
       flushList();
+      return;
+    }
+    if (trimmed.startsWith("### ")) {
+      flushList();
+      elements.push(
+        <h4 key={index} className="mb-1.5 mt-4 text-base font-bold text-[var(--ink)]">
+          {renderInlineMarkdown(trimmed.replace(/^###\s+/, ""))}
+        </h4>,
+      );
       return;
     }
     if (trimmed.startsWith("## ")) {

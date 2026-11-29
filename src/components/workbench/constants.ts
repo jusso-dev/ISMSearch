@@ -22,9 +22,12 @@ export type CompareResponse = {
 export type SspMode = "search" | "baseline";
 
 export type SspResponse = {
+  mode?: SspMode;
   boundary: string;
   version: string;
   generatedAt: string;
+  total?: number;
+  truncated?: boolean;
   rows: SspRow[];
   retrieval: SearchResponse;
 };

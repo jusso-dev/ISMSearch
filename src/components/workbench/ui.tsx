@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { CopyTextButton } from "@/components/copy-button";
 import { controlDisplayTitle, controlHref, displayClassification } from "@/components/control-id";
 import type { ErrorInfo } from "./api";
 
@@ -222,6 +223,8 @@ export function ControlIdLink({ controlId, className }: { controlId: string; cla
 
 export function ControlRow({ control, compact = false }: { control: IsmControl; compact?: boolean }) {
   const title = controlDisplayTitle(control);
+  const statement = control.statement || control.body;
+  const citation = `${control.controlId} (ISM ${control.release}): ${statement}`;
 
   return (
     <article className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-4">
@@ -230,9 +233,18 @@ export function ControlRow({ control, compact = false }: { control: IsmControl; 
           <ControlIdLink controlId={control.controlId} />
           <h3 className="m-0 mt-0.5 text-base font-bold leading-snug">{title}</h3>
         </div>
-        <Chip>{control.release}</Chip>
+        <div className="flex shrink-0 items-center gap-2">
+          <CopyTextButton
+            text={citation}
+            label="Cite"
+            ariaLabel={`Copy citation for ${control.controlId}`}
+            variant="outline"
+            size="sm"
+          />
+          <Chip>{control.release}</Chip>
+        </div>
       </div>
-      <p className={cn("leading-relaxed text-[var(--muted)]", compact ? "mb-0" : "mb-3")}>{control.statement || control.body}</p>
+      <p className={cn("leading-relaxed text-[var(--muted)]", compact ? "mb-0" : "mb-3")}>{statement}</p>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
         <span>{control.chapter}</span>
         <span>{control.topic}</span>

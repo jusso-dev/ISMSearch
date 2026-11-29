@@ -34,8 +34,10 @@ export type AcscAdvisoryResult = {
 
 export const ACSC_ADVISORIES_URL = "https://www.cyber.gov.au/alerts-and-advisories";
 
-const DATA_DIR = process.env.ACSC_DATA_DIR ?? path.join(process.cwd(), "data", "acsc");
-const SNAPSHOT_PATH = path.join(DATA_DIR, "advisories.json");
+function snapshotPath() {
+  const dataDir = process.env.ACSC_DATA_DIR ?? path.join(process.cwd(), "data", "acsc");
+  return path.join(dataDir, "advisories.json");
+}
 
 /** Returns the URL if it is an https link on cyber.gov.au (or a subdomain), otherwise null. */
 export function safeAdvisoryHref(href: unknown): string | null {
@@ -98,32 +100,48 @@ function normalizeAdvisory(raw: unknown): AcscAdvisory | null {
 }
 
 type Snapshot = { sourceUrl: string; fetchedAt: string; advisories: AcscAdvisory[] };
+type CachedSnapshot = { path: string; mtimeMs: number; size: number; value: Promise<Snapshot | null> };
 
-let cache: { mtimeMs: number; size: number; snapshot: Snapshot } | null = null;
+let cache: CachedSnapshot | null = null;
+
+/** Clears the in-process advisory snapshot cache (for tests). */
+export function resetAdvisoryCache() {
+  cache = null;
+}
+
+async function parseSnapshotFile(filePath: string): Promise<Snapshot | null> {
+  const parsed = JSON.parse(await readFile(filePath, "utf8")) as Record<string, unknown>;
+  if (!parsed || !Array.isArray(parsed.advisories)) return null;
+
+  const advisories = parsed.advisories
+    .map(normalizeAdvisory)
+    .filter((advisory): advisory is AcscAdvisory => advisory !== null)
+    .map((advisory, index) => ({ advisory, index }))
+    // Newest first; undated items sink to the end; ties keep snapshot order.
+    .sort((a, b) => (b.advisory.published ?? "").localeCompare(a.advisory.published ?? "") || a.index - b.index)
+    .map(({ advisory }) => advisory);
+
+  return {
+    sourceUrl: safeAdvisoryHref(parsed.sourceUrl) ?? ACSC_ADVISORIES_URL,
+    fetchedAt: typeof parsed.fetchedAt === "string" ? parsed.fetchedAt : "",
+    advisories,
+  };
+}
 
 async function readSnapshot(): Promise<Snapshot | null> {
+  const filePath = snapshotPath();
   try {
-    const info = await stat(SNAPSHOT_PATH);
-    if (cache && cache.mtimeMs === info.mtimeMs && cache.size === info.size) return cache.snapshot;
+    const info = await stat(filePath);
+    if (cache && cache.path === filePath && cache.mtimeMs === info.mtimeMs && cache.size === info.size) {
+      return await cache.value;
+    }
 
-    const parsed = JSON.parse(await readFile(SNAPSHOT_PATH, "utf8")) as Record<string, unknown>;
-    if (!parsed || !Array.isArray(parsed.advisories)) return null;
-
-    const advisories = parsed.advisories
-      .map(normalizeAdvisory)
-      .filter((advisory): advisory is AcscAdvisory => advisory !== null)
-      .map((advisory, index) => ({ advisory, index }))
-      // Newest first; undated items sink to the end; ties keep snapshot order.
-      .sort((a, b) => (b.advisory.published ?? "").localeCompare(a.advisory.published ?? "") || a.index - b.index)
-      .map(({ advisory }) => advisory);
-
-    const snapshot: Snapshot = {
-      sourceUrl: safeAdvisoryHref(parsed.sourceUrl) ?? ACSC_ADVISORIES_URL,
-      fetchedAt: typeof parsed.fetchedAt === "string" ? parsed.fetchedAt : "",
-      advisories,
-    };
-    cache = { mtimeMs: info.mtimeMs, size: info.size, snapshot };
-    return snapshot;
+    const value = parseSnapshotFile(filePath);
+    cache = { path: filePath, mtimeMs: info.mtimeMs, size: info.size, value };
+    value.catch(() => {
+      if (cache?.value === value) cache = null;
+    });
+    return await value;
   } catch {
     return null;
   }

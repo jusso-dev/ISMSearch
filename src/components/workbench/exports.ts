@@ -126,28 +126,42 @@ function markdownToPlainText(markdown: string) {
   return markdown
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/(?<![A-Za-z0-9_])_([^_\n]+)_(?![A-Za-z0-9_])/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .trim();
 }
 
+function policyFilenameBase(result: PolicyResponse) {
+  const org = slugify(result.orgName) || "organisation";
+  const title = slugify(result.title) || "policy";
+  return `${org}-${title}`;
+}
+
 export async function downloadPolicyDocx(result: PolicyResponse) {
   const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await import("docx");
-  const lines = result.content.split(/\n+/).filter(Boolean);
+  const lines = result.content.split(/\n+/).map((line) => line.trim()).filter(Boolean);
   const children = lines.map((line) => {
-    if (line.startsWith("# ")) {
-      return new Paragraph({ text: line.replace(/^#\s+/, ""), heading: HeadingLevel.TITLE });
+    if (line.startsWith("### ")) {
+      return new Paragraph({ text: markdownToPlainText(line.replace(/^###\s+/, "")), heading: HeadingLevel.HEADING_2 });
     }
     if (line.startsWith("## ")) {
-      return new Paragraph({ text: line.replace(/^##\s+/, ""), heading: HeadingLevel.HEADING_1 });
+      return new Paragraph({ text: markdownToPlainText(line.replace(/^##\s+/, "")), heading: HeadingLevel.HEADING_1 });
     }
-    if (/^\d+\.\s+/.test(line) || /^-\s+/.test(line)) {
-      return new Paragraph({ text: line, bullet: line.startsWith("- ") ? { level: 0 } : undefined });
+    if (line.startsWith("# ")) {
+      return new Paragraph({ text: markdownToPlainText(line.replace(/^#\s+/, "")), heading: HeadingLevel.TITLE });
     }
-    return new Paragraph({ children: [new TextRun(line)] });
+    if (/^[-*]\s+/.test(line)) {
+      return new Paragraph({ text: markdownToPlainText(line.replace(/^[-*]\s+/, "")), bullet: { level: 0 } });
+    }
+    if (/^\d+\.\s+/.test(line)) {
+      return new Paragraph({ text: markdownToPlainText(line) });
+    }
+    return new Paragraph({ children: [new TextRun(markdownToPlainText(line))] });
   });
   const doc = new Document({ sections: [{ properties: {}, children }] });
   const blob = await Packer.toBlob(doc);
-  downloadBlob(`${slugify(result.orgName)}-${slugify(result.title)}.docx`, blob);
+  downloadBlob(`${policyFilenameBase(result)}.docx`, blob);
 }
 
 export async function downloadPolicyPdf(result: PolicyResponse) {
@@ -174,5 +188,5 @@ export async function downloadPolicyPdf(result: PolicyResponse) {
     pdf.text(wrapped, margin, y);
     y += wrapped.length * 14 + 6;
   }
-  pdf.save(`${slugify(result.orgName)}-${slugify(result.title)}.pdf`);
+  pdf.save(`${policyFilenameBase(result)}.pdf`);
 }

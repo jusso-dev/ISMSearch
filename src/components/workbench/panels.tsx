@@ -314,6 +314,8 @@ export function SspPanel({
 function SspResult({ result, mode, busy }: { result: SspResponse; mode: SspMode; busy: boolean }) {
   const [visible, setVisible] = useState(SSP_PAGE);
   const rows = result.rows.slice(0, visible);
+  const totalMatched = typeof result.total === "number" ? result.total : result.rows.length;
+  const isTruncated = Boolean(result.truncated) || totalMatched > result.rows.length;
 
   return (
     <div className={cn("grid gap-4 p-4 transition-opacity duration-200", busy && "opacity-60")} aria-busy={busy || undefined}>
@@ -323,8 +325,10 @@ function SspResult({ result, mode, busy }: { result: SspResponse; mode: SspMode;
             <span className="text-xs font-extrabold uppercase text-[var(--accent-strong)]">
               System Security Plan · {mode === "baseline" ? "Full baseline" : "Relevant to boundary"}
             </span>
-            <h3 className="m-0 mt-1 text-lg font-bold">
-              {result.rows.length} mapped controls · release {displayRelease(result.version)}
+            <h3 className="m-0 mt-1 text-lg font-bold tabular-nums">
+              {isTruncated
+                ? `${result.rows.length} of ${totalMatched} matching controls · release ${displayRelease(result.version)}`
+                : `${result.rows.length} mapped controls · release ${displayRelease(result.version)}`}
             </h3>
             <p className="mt-2 max-w-[75ch] leading-relaxed text-[var(--muted)]">{result.boundary}</p>
           </div>
@@ -333,6 +337,16 @@ function SspResult({ result, mode, busy }: { result: SspResponse; mode: SspMode;
             Download CSV
           </Button>
         </div>
+        {isTruncated && (
+          <p
+            role="status"
+            className="mb-0 mt-3 rounded-md border border-[oklch(0.78_0.11_78)] bg-[oklch(0.972_0.03_78)] px-3 py-2 text-sm text-[oklch(0.42_0.1_78)]"
+          >
+            {mode === "baseline"
+              ? `Baseline export is capped at ${result.rows.length} of ${totalMatched} matching controls. Narrow your Search filters (classification, Essential Eight or chapter) to export a complete subset.`
+              : `Showing the top ${result.rows.length} most relevant controls out of ${totalMatched} matches. Switch to Full baseline to include every control matching your filters.`}
+          </p>
+        )}
       </article>
       {result.rows.length === 0 ? (
         <p className="text-[var(--muted)]">No controls matched this boundary and filter combination.</p>

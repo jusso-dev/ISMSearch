@@ -129,10 +129,13 @@ test("compareVersions detects title, chapter, section and topic changes", async 
   assert.ok(same.every((change) => change.status === "unchanged"));
 });
 
-test("getControl is case-insensitive and version aware", async () => {
+test("getControl is case-insensitive, zero-pads short numeric ids, and is version aware", async () => {
   assert.equal((await repo.getControl("ism-0001"))?.version, V3);
+  assert.equal((await repo.getControl("1"))?.controlId, "ISM-0001");
+  assert.equal((await repo.getControl("ISM-999"))?.controlId, "ISM-0999");
   assert.equal((await repo.getControl("ISM-0003", V2)), null);
   assert.equal((await repo.getControl("ism-0003", V1))?.controlId, "ISM-0003");
+  assert.equal((await repo.getControlHistory("999"))?.controlId, "ISM-0999");
 });
 
 test("getControlHistory reports introduced/changed/removed/reintroduced oldest to newest", async () => {
@@ -178,11 +181,13 @@ test("getFacets lists chapters in document order and Essential Eight levels", as
   assert.deepEqual((await repo.getFacets(V1)).essentialEight, []);
 });
 
-test("localSearch boosts exact control id matches", async () => {
+test("localSearch boosts exact control id matches including unpadded numeric queries", async () => {
   const controls = await repo.getControls(V3);
   assert.equal(repo.localSearch(controls, "1234", 5).hits[0].controlId, "ISM-1234");
   assert.equal(repo.localSearch(controls, "ism-1234", 5).hits[0].controlId, "ISM-1234");
   assert.equal(repo.localSearch(controls, "ISM-1234", 5).hits[0].controlId, "ISM-1234");
+  assert.equal(repo.localSearch(controls, "999", 5).hits[0].controlId, "ISM-0999");
+  assert.equal(repo.localSearch(controls, "ISM-1", 5).hits[0].controlId, "ISM-0001");
   // ISM-0999 mentions ISM-1234 in its text but must rank below the control itself.
   const hits = repo.localSearch(controls, "ISM-1234", 5).hits.map((hit) => hit.controlId);
   assert.deepEqual(hits.slice(0, 2), ["ISM-1234", "ISM-0999"]);

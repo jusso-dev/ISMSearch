@@ -12,14 +12,14 @@ export function FieldLabel({ className, ...props }: React.HTMLAttributes<HTMLSpa
   return <span className={cn("text-xs font-bold text-[var(--muted)]", className)} {...props} />;
 }
 
-export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: React.ComponentProps<"input">) {
   return <input {...props} className={cn(controlClass, props.className)} />;
 }
 
-export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea(props: React.ComponentProps<"textarea">) {
   return <textarea {...props} className={cn(controlClass, "resize-y leading-relaxed", props.className)} />;
 }
 
-export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select(props: React.ComponentProps<"select">) {
   return <select {...props} className={cn(controlClass, props.className)} />;
 }

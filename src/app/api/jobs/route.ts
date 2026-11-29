@@ -113,10 +113,10 @@ async function readBody(request: Request, isForm: boolean): Promise<{ queue: str
 
 export async function GET() {
   try {
-    return NextResponse.json({ queues: await getJobsSnapshot() });
+    return NextResponse.json({ queues: await getJobsSnapshot() }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     console.error("[api/jobs] unable to read jobs", error);
-    return NextResponse.json({ error: "Unable to read jobs" }, { status: 503 });
+    return NextResponse.json({ error: "Unable to read jobs" }, { status: 503, headers: { "cache-control": "no-store" } });
   }
 }
 

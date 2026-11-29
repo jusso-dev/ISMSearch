@@ -6,7 +6,7 @@ import { ArrowLeft, ExternalLink, History, Search } from "lucide-react";
 import type { ControlHistory, ControlHistoryEntry, IsmControl } from "@/lib/ism/types";
 import { getControlHistory, getManifest } from "@/lib/ism/repository";
 import { cn } from "@/lib/utils";
-import { CopyLinkButton } from "@/components/copy-button";
+import { CopyLinkButton, CopyTextButton } from "@/components/copy-button";
 import {
   controlDisplayTitle,
   controlHref,
@@ -188,7 +188,13 @@ export default async function ControlPage({ params }: Props) {
             {control.topic && control.topic !== title && <p className="m-0 mt-1 text-[var(--muted)]">{control.topic}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <CopyLinkButton label="Copy permalink" variant="secondary" />
+            <CopyTextButton
+              text={`${history.controlId} (ISM ${control.release}): ${control.statement || control.body}`}
+              label="Copy citation"
+              ariaLabel={`Copy citation for ${history.controlId}`}
+              variant="secondary"
+            />
+            <CopyLinkButton label="Copy permalink" variant="outline" />
             <Link href={searchHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <Search size={14} aria-hidden />
               Related controls

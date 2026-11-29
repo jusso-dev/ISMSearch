@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRightLeft,
   BookOpen,
@@ -68,7 +68,13 @@ type SearchInput = {
   essentialEight: string[];
 };
 
-type AskBody = { question: string; version: string; applicability: string[] };
+type AskBody = {
+  question: string;
+  version: string;
+  applicability: string[];
+  chapter?: string;
+  essentialEight?: string[];
+};
 
 type PolicyBody = {
   policyType: string;
@@ -146,6 +152,7 @@ export function IsmWorkbench({
   }));
 
   // Search and filters
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(initialState.q);
   const [version, setVersion] = useState(initialState.version);
   const [classifications, setClassifications] = useState(initialState.classifications);
@@ -613,6 +620,30 @@ export function IsmWorkbench({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keyboard shortcut: press "/" outside form fields to jump straight to search.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const input = searchInputRef.current;
+      if (!input) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   // Mirror the current view into the URL (no navigation) so it can be shared.
   useEffect(() => {
     if (!canUseData) return;
@@ -691,11 +722,22 @@ export function IsmWorkbench({
             className="grid gap-3"
           >
             <Label>
-              <FieldLabel>Search terms</FieldLabel>
+              <span className="flex items-center justify-between gap-2">
+                <FieldLabel>Search terms</FieldLabel>
+                <kbd
+                  aria-hidden
+                  className="hidden rounded border border-[var(--line)] bg-[var(--paper-2)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--muted)] lg:inline-block"
+                  title="Press / to focus search"
+                >
+                  /
+                </kbd>
+              </span>
               <Input
+                ref={searchInputRef}
                 type="search"
                 value={query}
                 maxLength={LIMITS.query}
+                aria-keyshortcuts="/"
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="software security or ISM-1546"
               />
@@ -850,7 +892,13 @@ export function IsmWorkbench({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              void runAsk({ question: question.trim(), version, applicability: classifications });
+              void runAsk({
+                question: question.trim(),
+                version,
+                applicability: classifications,
+                ...(chapter ? { chapter } : {}),
+                ...(essentialEight.length ? { essentialEight } : {}),
+              });
             }}
             className="grid gap-3"
           >
@@ -866,7 +914,7 @@ export function IsmWorkbench({
                 aria-describedby="ask-hint"
               />
               <span id="ask-hint" className="text-xs text-[var(--muted)]">
-                Uses the selected release and classification filters · {question.length}/{LIMITS.questionMax}
+                Uses the release and filters selected under Search · {question.length}/{LIMITS.questionMax}
               </span>
             </Label>
             <div className="flex gap-2">

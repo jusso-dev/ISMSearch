@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ExternalLink, RadioTower, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, RadioTower, Search, ShieldAlert } from "lucide-react";
 import { AppNav } from "@/components/app-nav";
 import { advisoryDate, formatFetchedAt, SeverityChip, StaleChip } from "@/components/advisories/advisory-meta";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { Input } from "@/components/ui/field";
 import { ACSC_ADVISORIES_URL, getLatestAdvisories, safeAdvisoryHref, type AcscAdvisory } from "@/lib/acsc/advisories";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +15,8 @@ export const metadata: Metadata = {
   title: "ACSC alerts and advisories | ISM Search Workbench",
 };
 
-const PAGE_LIMIT = 30;
+const PAGE_LIMIT = 20;
+const MAX_QUERY_LENGTH = 200;
 
 const TYPE_FILTERS = [
   { value: "", label: "All" },
@@ -34,24 +36,46 @@ type TypeFilter = (typeof TYPE_FILTERS)[number]["value"];
 type SeverityFilter = (typeof SEVERITY_FILTERS)[number]["value"];
 
 function firstParam(value: string | string[] | undefined) {
-  return (Array.isArray(value) ? value[0] : value)?.toLowerCase() ?? "";
+  return (Array.isArray(value) ? value[0] : value) ?? "";
 }
 
 function pick<T extends string>(value: string, allowed: readonly { value: T }[]): T {
-  return (allowed.find((item) => item.value === value)?.value ?? "") as T;
+  const lowered = value.toLowerCase();
+  return (allowed.find((item) => item.value === lowered)?.value ?? "") as T;
 }
 
-function filterHref(type: TypeFilter, severity: SeverityFilter) {
+function parsePage(value: string) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+function advisoriesHref({
+  type,
+  severity,
+  q,
+  page = 1,
+}: {
+  type: TypeFilter;
+  severity: SeverityFilter;
+  q: string;
+  page?: number;
+}) {
   const params = new URLSearchParams();
   if (type) params.set("type", type);
   if (severity) params.set("severity", severity);
+  if (q) params.set("q", q);
+  if (page > 1) params.set("page", String(page));
   const query = params.toString();
   return query ? `/advisories?${query}` : "/advisories";
 }
 
-function matches(advisory: AcscAdvisory, type: TypeFilter, severity: SeverityFilter) {
+function matches(advisory: AcscAdvisory, type: TypeFilter, severity: SeverityFilter, queryTerms: string[]) {
   if (type && advisory.type.toLowerCase() !== type) return false;
   if (severity && advisory.severity?.toLowerCase() !== severity) return false;
+  if (queryTerms.length > 0) {
+    const haystack = `${advisory.title} ${advisory.summary} ${advisory.audiences.join(" ")} ${advisory.date}`.toLowerCase();
+    if (!queryTerms.every((term) => haystack.includes(term))) return false;
+  }
   return true;
 }
 
@@ -63,14 +87,20 @@ export default async function AdvisoriesPage({
   const params = await searchParams;
   const type = pick<TypeFilter>(firstParam(params.type), TYPE_FILTERS);
   const severity = pick<SeverityFilter>(firstParam(params.severity), SEVERITY_FILTERS);
+  const q = firstParam(params.q).trim().slice(0, MAX_QUERY_LENGTH);
+  const queryTerms = q ? q.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const requestedPage = parsePage(firstParam(params.page));
 
-  // Read the whole snapshot so filtering happens before the display limit.
+  // Read the whole snapshot so filtering and pagination happen over the full archive.
   const result = await getLatestAdvisories(Number.MAX_SAFE_INTEGER).catch(() => null);
   const all = result?.advisories ?? [];
-  const filtered = all.filter((advisory) => matches(advisory, type, severity));
-  const shown = filtered.slice(0, PAGE_LIMIT);
+  const filtered = all.filter((advisory) => matches(advisory, type, severity, queryTerms));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_LIMIT));
+  const page = Math.min(requestedPage, totalPages);
+  const start = (page - 1) * PAGE_LIMIT;
+  const shown = filtered.slice(start, start + PAGE_LIMIT);
   const urgent = all.filter((item) => item.severity === "Critical" || item.severity === "High").length;
-  const filtersActive = Boolean(type || severity);
+  const filtersActive = Boolean(type || severity || q);
 
   return (
     <main id="main-content" className="mx-auto w-[min(1180px,calc(100%-32px))] py-8 max-sm:w-[calc(100%-20px)] max-sm:py-4">
@@ -123,28 +153,74 @@ export default async function AdvisoriesPage({
         </section>
       ) : (
         <>
-          <nav aria-label="Filter advisories" className="mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
-            <FilterRow label="Type">
-              {TYPE_FILTERS.map((item) => (
-                <FilterLink key={item.value || "all"} href={filterHref(item.value, severity)} active={type === item.value}>
-                  {item.label}
-                </FilterLink>
-              ))}
-            </FilterRow>
-            <FilterRow label="Severity">
-              {SEVERITY_FILTERS.map((item) => (
-                <FilterLink key={item.value || "any"} href={filterHref(type, item.value)} active={severity === item.value}>
-                  {item.label}
-                </FilterLink>
-              ))}
-            </FilterRow>
-          </nav>
+          <section aria-label="Search and filter advisories" className="mb-4 grid gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
+            <form action="/advisories" method="get" role="search" className="flex flex-wrap items-center gap-2">
+              {type && <input type="hidden" name="type" value={type} />}
+              {severity && <input type="hidden" name="severity" value={severity} />}
+              <label className="relative flex min-w-[220px] flex-1 items-center">
+                <Search size={15} className="pointer-events-none absolute left-3 text-[var(--muted)]" aria-hidden />
+                <Input
+                  type="search"
+                  name="q"
+                  defaultValue={q}
+                  maxLength={MAX_QUERY_LENGTH}
+                  placeholder="Search advisories by vendor, CVE or keyword…"
+                  aria-label="Search advisories"
+                  className="py-1.5 pl-9 text-sm"
+                />
+              </label>
+              <Button type="submit" variant="secondary" size="sm">
+                Search
+              </Button>
+              {filtersActive && (
+                <Link href="/advisories" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                  Clear all
+                </Link>
+              )}
+            </form>
+            <nav aria-label="Filter advisories" className="grid gap-2">
+              <FilterRow label="Type">
+                {TYPE_FILTERS.map((item) => (
+                  <FilterLink
+                    key={item.value || "all"}
+                    href={advisoriesHref({ type: item.value, severity, q })}
+                    active={type === item.value}
+                  >
+                    {item.label}
+                  </FilterLink>
+                ))}
+              </FilterRow>
+              <FilterRow label="Severity">
+                {SEVERITY_FILTERS.map((item) => (
+                  <FilterLink
+                    key={item.value || "any"}
+                    href={advisoriesHref({ type, severity: item.value, q })}
+                    active={severity === item.value}
+                  >
+                    {item.label}
+                  </FilterLink>
+                ))}
+              </FilterRow>
+            </nav>
+          </section>
 
           <p className="mb-3 text-sm text-[var(--muted)]" aria-live="polite">
-            Showing <strong className="tabular-nums text-[var(--ink)]">{shown.length}</strong> of{" "}
-            <strong className="tabular-nums text-[var(--ink)]">{filtered.length}</strong>
-            {filtersActive ? ` matching (${result.total} total)` : " advisories"}
-            {filtered.length > PAGE_LIMIT && ` · the ${PAGE_LIMIT} most recent are listed`}
+            {filtered.length === 0 ? (
+              <>
+                Showing <strong className="tabular-nums text-[var(--ink)]">0</strong> matching advisories
+                {filtersActive ? ` (${result.total} total)` : ""}
+              </>
+            ) : (
+              <>
+                Showing{" "}
+                <strong className="tabular-nums text-[var(--ink)]">
+                  {start + 1}–{start + shown.length}
+                </strong>{" "}
+                of <strong className="tabular-nums text-[var(--ink)]">{filtered.length}</strong>
+                {filtersActive ? ` matching (${result.total} total)` : " advisories"}
+                {totalPages > 1 && ` · Page ${page} of ${totalPages}`}
+              </>
+            )}
           </p>
 
           {shown.length === 0 ? (
@@ -155,11 +231,52 @@ export default async function AdvisoriesPage({
               </Link>
             </section>
           ) : (
-            <ol className="m-0 grid list-none gap-3 p-0">
-              {shown.map((advisory, index) => (
-                <AdvisoryItem key={advisory.objectID ?? `${advisory.href}-${index}`} advisory={advisory} />
-              ))}
-            </ol>
+            <>
+              <ol className="m-0 grid list-none gap-3 p-0">
+                {shown.map((advisory, index) => (
+                  <AdvisoryItem key={advisory.objectID ?? `${advisory.href}-${start + index}`} advisory={advisory} />
+                ))}
+              </ol>
+              {totalPages > 1 && (
+                <nav
+                  aria-label="Advisories pagination"
+                  className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3"
+                >
+                  {page > 1 ? (
+                    <Link
+                      href={advisoriesHref({ type, severity, q, page: page - 1 })}
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                    >
+                      <ChevronLeft size={14} aria-hidden />
+                      Previous
+                    </Link>
+                  ) : (
+                    <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-events-none opacity-45")} aria-disabled="true">
+                      <ChevronLeft size={14} aria-hidden />
+                      Previous
+                    </span>
+                  )}
+                  <span className="text-sm tabular-nums text-[var(--muted)]">
+                    Page <strong className="text-[var(--ink)]">{page}</strong> of{" "}
+                    <strong className="text-[var(--ink)]">{totalPages}</strong>
+                  </span>
+                  {page < totalPages ? (
+                    <Link
+                      href={advisoriesHref({ type, severity, q, page: page + 1 })}
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                    >
+                      Next
+                      <ChevronRight size={14} aria-hidden />
+                    </Link>
+                  ) : (
+                    <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-events-none opacity-45")} aria-disabled="true">
+                      Next
+                      <ChevronRight size={14} aria-hidden />
+                    </span>
+                  )}
+                </nav>
+              )}
+            </>
           )}
         </>
       )}

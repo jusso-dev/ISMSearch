@@ -141,8 +141,13 @@ function controlIndex(controls: IsmControl[]) {
   return index;
 }
 
+const NUMERIC_CONTROL_ID = /^(?:ISM-)?(\d{1,5})$/;
+
 export function normalizeControlId(controlId: string) {
-  return controlId.trim().toUpperCase();
+  const value = controlId.trim().toUpperCase();
+  const numeric = value.match(NUMERIC_CONTROL_ID);
+  if (numeric) return `ISM-${numeric[1].padStart(4, "0")}`;
+  return value;
 }
 
 /** Case-insensitive control lookup ("ism-1234" finds "ISM-1234"). */
@@ -336,13 +341,18 @@ export function keywordQuery(text: string, maxTerms = 10): string {
   return candidates.filter((token) => keep.has(token)).join(" ");
 }
 
-/** Candidate control IDs referenced by a query ("1234", "ism-1234", "ISM-PRINCIPLE-GOV-01"). */
+/** Candidate control IDs referenced by a query ("42", "1234", "ism-974", "ISM-PRINCIPLE-GOV-01"). */
 function controlIdCandidates(query: string, tokens: string[]) {
   const candidates = new Set<string>();
   const add = (raw: string) => {
     const value = raw.trim().toUpperCase();
     if (!/^[A-Z0-9]+(-[A-Z0-9]+)*$/.test(value) || !/\d/.test(value)) return;
-    candidates.add(value.startsWith("ISM-") ? value : `ISM-${value}`);
+    const numeric = value.match(NUMERIC_CONTROL_ID);
+    if (numeric) {
+      candidates.add(`ISM-${numeric[1].padStart(4, "0")}`);
+    } else {
+      candidates.add(value.startsWith("ISM-") ? value : `ISM-${value}`);
+    }
   };
   add(query);
   tokens.forEach(add);

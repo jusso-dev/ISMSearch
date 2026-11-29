@@ -14,5 +14,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unknown ISM version" }, { status: 404 });
   }
 
-  return NextResponse.json(await getFacets(version));
+  return NextResponse.json(await getFacets(version), {
+    headers: { "cache-control": "public, max-age=60, stale-while-revalidate=300" },
+  });
 }

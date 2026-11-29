@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { hasRelease } from "@/lib/ism/repository";
 import { searchControls } from "@/lib/meili";
+import { checkRateLimit, clientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { ChapterFilter, cleanApplicability, cleanEssentialEight, IsmVersion, validationError } from "@/lib/validation";
+
+const CACHE_HEADERS = { "cache-control": "public, max-age=30, stale-while-revalidate=120" } as const;
 
 const SearchParams = z.object({
   q: z.string().max(300).default(""),
@@ -17,6 +20,9 @@ function csvValues(params: URLSearchParams, name: string) {
 }
 
 export async function GET(request: NextRequest) {
+  const rateLimit = checkRateLimit(`search:${clientIp(request)}`, 120, 60_000);
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit.resetAt);
+
   const params = request.nextUrl.searchParams;
   let parsed: z.infer<typeof SearchParams>;
   try {
@@ -49,7 +55,7 @@ export async function GET(request: NextRequest) {
       chapter: parsed.chapter ?? null,
       essentialEight,
     });
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: CACHE_HEADERS });
   } catch (error) {
     console.error("[api/search] search failed", error);
     return NextResponse.json({ error: "Search failed" }, { status: 500 });

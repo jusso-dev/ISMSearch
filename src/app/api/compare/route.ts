@@ -34,14 +34,17 @@ export async function GET(request: NextRequest) {
   }
 
   const changes = await compareVersions(parsed.from, parsed.to);
-  return NextResponse.json({
-    from: parsed.from,
-    to: parsed.to,
-    total: changes.length,
-    added: changes.filter((change) => change.status === "added").length,
-    removed: changes.filter((change) => change.status === "removed").length,
-    changed: changes.filter((change) => change.status === "changed").length,
-    unchanged: changes.filter((change) => change.status === "unchanged").length,
-    changes: changes.filter((change) => change.status !== "unchanged"),
-  });
+  return NextResponse.json(
+    {
+      from: parsed.from,
+      to: parsed.to,
+      total: changes.length,
+      added: changes.filter((change) => change.status === "added").length,
+      removed: changes.filter((change) => change.status === "removed").length,
+      changed: changes.filter((change) => change.status === "changed").length,
+      unchanged: changes.filter((change) => change.status === "unchanged").length,
+      changes: changes.filter((change) => change.status !== "unchanged"),
+    },
+    { headers: { "cache-control": "public, max-age=60, stale-while-revalidate=300" } },
+  );
 }

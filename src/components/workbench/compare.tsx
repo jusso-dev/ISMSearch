@@ -1,9 +1,14 @@
-import { Download, ExternalLink, SplitSquareHorizontal } from "lucide-react";
+"use client";
+
+import { useMemo, useState } from "react";
+import { Download, ExternalLink, Search, SplitSquareHorizontal } from "lucide-react";
 import Link from "next/link";
 import type { CompareChange, IsmControl } from "@/lib/ism/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { Input } from "@/components/ui/field";
+import { WordDiff } from "@/components/word-diff";
 import { controlDisplayTitle, controlHref, displayClassification, displayRelease } from "@/components/control-id";
 import type { ErrorInfo } from "./api";
 import type { CompareResponse } from "./constants";
@@ -16,6 +21,8 @@ const STATUS_TONE = {
   removed: "danger",
   unchanged: "neutral",
 } as const;
+
+type StatusFilter = "all" | "added" | "changed" | "removed";
 
 export function ComparePanel({
   result,
@@ -32,6 +39,34 @@ export function ComparePanel({
   selectedControlId: string | null;
   onSelectControl: (controlId: string) => void;
 }) {
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [filterText, setFilterText] = useState("");
+
+  const filteredChanges = useMemo(() => {
+    if (!result) return [];
+    const query = filterText.trim().toLowerCase();
+    return result.changes.filter((change) => {
+      if (statusFilter !== "all" && change.status !== statusFilter) return false;
+      if (!query) return true;
+      const haystack = [
+        change.controlId,
+        change.to?.title,
+        change.from?.title,
+        change.to?.statement,
+        change.from?.statement,
+        change.to?.chapter,
+        change.from?.chapter,
+        change.to?.topic,
+        change.from?.topic,
+        ...change.changedFields,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [result, statusFilter, filterText]);
+
   if (error) {
     return (
       <div className="p-4">
@@ -41,7 +76,15 @@ export function ComparePanel({
   }
   if (!result) return <SkeletonState busy={busy} label={busy ? "Comparing releases…" : "Compare two synced ISM releases."} />;
 
-  const selectedChange = result.changes.find((change) => change.controlId === selectedControlId) ?? result.changes[0];
+  const selectedChange =
+    filteredChanges.find((change) => change.controlId === selectedControlId) ?? filteredChanges[0];
+
+  const statusFilters: { value: StatusFilter; label: string; count: number }[] = [
+    { value: "all", label: "All changes", count: result.changes.length },
+    { value: "added", label: "Added", count: result.added },
+    { value: "changed", label: "Changed", count: result.changed },
+    { value: "removed", label: "Removed", count: result.removed },
+  ];
 
   return (
     <div className={cn("p-4 transition-opacity duration-200", busy && "opacity-60")} aria-busy={busy || undefined}>
@@ -60,19 +103,74 @@ export function ComparePanel({
           Download diff CSV
         </Button>
       </div>
+      {result.changes.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
+          <div role="group" aria-label="Filter changes by status" className="flex flex-wrap gap-1.5">
+            {statusFilters.map((item) => {
+              const active = statusFilter === item.value;
+              return (
+                <Button
+                  key={item.value}
+                  type="button"
+                  size="sm"
+                  variant={active ? "default" : "outline"}
+                  className="rounded-full"
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(item.value)}
+                >
+                  {item.label}
+                  <span className="tabular-nums opacity-80">({item.count})</span>
+                </Button>
+              );
+            })}
+          </div>
+          <label className="relative flex min-w-[220px] flex-1 items-center sm:max-w-xs">
+            <Search size={14} className="pointer-events-none absolute left-3 text-[var(--muted)]" aria-hidden />
+            <Input
+              type="search"
+              value={filterText}
+              onChange={(event) => setFilterText(event.target.value)}
+              placeholder="Filter by ID or keyword…"
+              aria-label="Filter changed controls"
+              className="py-1.5 pl-8 text-sm"
+            />
+          </label>
+        </div>
+      )}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(280px,34%)_1fr]">
         <div className="max-h-[calc(100vh-318px)] overflow-auto pr-1 max-sm:max-h-96">
-          <div className="mb-3 flex items-center gap-2 text-[var(--accent-strong)]">
-            <SplitSquareHorizontal size={16} aria-hidden />
-            <h3 id="changed-controls-heading" className="m-0 text-base font-bold text-[var(--ink)]">
-              Changed controls
-            </h3>
+          <div className="mb-3 flex items-center justify-between gap-2 text-[var(--accent-strong)]">
+            <div className="flex items-center gap-2">
+              <SplitSquareHorizontal size={16} aria-hidden />
+              <h3 id="changed-controls-heading" className="m-0 text-base font-bold text-[var(--ink)]">
+                Changed controls
+              </h3>
+            </div>
+            <span className="text-xs tabular-nums text-[var(--muted)]">
+              {filteredChanges.length} of {result.changes.length}
+            </span>
           </div>
           {result.changes.length === 0 ? (
             <p className="text-[var(--muted)]">No changed controls between these releases.</p>
+          ) : filteredChanges.length === 0 ? (
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-4 text-sm text-[var(--muted)]">
+              <p className="m-0">No changed controls match the current diff filter.</p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="mt-2"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setFilterText("");
+                }}
+              >
+                Reset diff filter
+              </Button>
+            </div>
           ) : (
             <ul className="m-0 grid list-none gap-2 p-0" aria-labelledby="changed-controls-heading">
-              {result.changes.map((change) => {
+              {filteredChanges.map((change) => {
                 const selected = selectedChange?.controlId === change.controlId;
                 return (
                   <li
@@ -140,6 +238,12 @@ function DiffViewer({ change, fromVersion, toVersion }: { change?: CompareChange
     );
   }
 
+  const statementChanged =
+    change.status === "changed" &&
+    Boolean(change.from?.statement) &&
+    Boolean(change.to?.statement) &&
+    change.from?.statement !== change.to?.statement;
+
   return (
     <section
       aria-label={`Diff for ${change.controlId}`}
@@ -156,6 +260,14 @@ function DiffViewer({ change, fromVersion, toVersion }: { change?: CompareChange
         </div>
         <FieldList fields={change.changedFields} />
       </div>
+      {statementChanged && change.from && change.to && (
+        <div className="border-b border-[var(--line)] bg-[var(--panel)] p-4">
+          <p className="mb-1.5 mt-0 text-xs font-bold text-[var(--muted)]">
+            Statement diff <span className="font-normal">(removed text struck through, added text underlined)</span>
+          </p>
+          <WordDiff before={change.from.statement} after={change.to.statement} />
+        </div>
+      )}
       <div className="grid md:grid-cols-2">
         <DiffColumn label="From" version={fromVersion} control={change.from} compareAgainst={change.to} side="from" />
         <DiffColumn label="To" version={toVersion} control={change.to} compareAgainst={change.from} side="to" />

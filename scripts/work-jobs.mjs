@@ -3,6 +3,9 @@ import { Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
 
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
+const JOB_TIMEOUT_MS = Math.max(30_000, Number(process.env.JOB_TIMEOUT_MS ?? 15 * 60_000) || 15 * 60_000);
+const TAIL_LINES = 8;
+
 const connection = new IORedis(REDIS_URL, { maxRetriesPerRequest: null });
 connection.on("error", (error) => console.error(`Redis connection error: ${error.message}`));
 
@@ -14,6 +17,37 @@ for (const queue of Object.values(queues)) {
   queue.on("error", (error) => console.error(`Queue ${queue.name} error: ${error.message}`));
 }
 
+const activeChildren = new Set();
+
+function terminateChild(child) {
+  if (child.exitCode !== null || child.killed) return;
+  child.kill("SIGTERM");
+  const killTimer = setTimeout(() => {
+    if (child.exitCode === null) child.kill("SIGKILL");
+  }, 5_000);
+  killTimer.unref();
+}
+
+function createLineBuffer(onLine) {
+  let pending = "";
+  return {
+    push(chunk) {
+      pending += chunk.toString("utf8");
+      const lines = pending.split(/\r?\n/);
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        if (line) onLine(line);
+      }
+    },
+    flush() {
+      if (pending) {
+        onLine(pending);
+        pending = "";
+      }
+    },
+  };
+}
+
 function runScript(job, script, progressLabel) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [script], {
@@ -21,35 +55,56 @@ function runScript(job, script, progressLabel) {
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    activeChildren.add(child);
 
-    let output = "";
-    child.stdout.on("data", (chunk) => {
-      const text = chunk.toString();
-      output += text;
-      for (const line of text.split(/\r?\n/).filter(Boolean)) {
-        void job.log(line).catch(() => undefined);
-        if (line.startsWith(progressLabel)) void job.updateProgress(line).catch(() => undefined);
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      void job.log(`Timed out after ${Math.round(JOB_TIMEOUT_MS / 1000)}s; terminating ${script}`).catch(() => undefined);
+      terminateChild(child);
+    }, JOB_TIMEOUT_MS);
+
+    const tail = [];
+    const recordLine = (line, isStdout) => {
+      tail.push(line);
+      if (tail.length > TAIL_LINES) tail.shift();
+      void job.log(line).catch(() => undefined);
+      if (isStdout && line.startsWith(progressLabel)) {
+        void job.updateProgress(line).catch(() => undefined);
       }
-    });
+    };
 
-    child.stderr.on("data", (chunk) => {
-      const text = chunk.toString();
-      output += text;
-      for (const line of text.split(/\r?\n/).filter(Boolean)) {
-        void job.log(line).catch(() => undefined);
+    const stdoutLines = createLineBuffer((line) => recordLine(line, true));
+    const stderrLines = createLineBuffer((line) => recordLine(line, false));
+
+    child.stdout.on("data", (chunk) => stdoutLines.push(chunk));
+    child.stderr.on("data", (chunk) => stderrLines.push(chunk));
+
+    const cleanup = () => {
+      clearTimeout(timeout);
+      activeChildren.delete(child);
+    };
+
+    child.on("error", (error) => {
+      cleanup();
+      reject(error);
+    });
+    child.on("close", (code, signal) => {
+      stdoutLines.flush();
+      stderrLines.flush();
+      cleanup();
+      if (timedOut) {
+        reject(new Error(`${script} timed out after ${Math.round(JOB_TIMEOUT_MS / 1000)}s`));
+        return;
       }
-    });
-
-    child.on("error", reject);
-    child.on("close", (code) => {
       if (code === 0) {
         resolve({
           completedAt: new Date().toISOString(),
-          tail: output.trim().split(/\r?\n/).slice(-8),
+          tail,
         });
         return;
       }
-      reject(new Error(`${script} exited with code ${code}`));
+      reject(new Error(signal ? `${script} terminated by ${signal}` : `${script} exited with code ${code}`));
     });
   });
 }
@@ -124,6 +179,7 @@ let shuttingDown = null;
 function shutdown(signal) {
   if (shuttingDown) return shuttingDown;
   console.log(`Received ${signal}; closing workers.`);
+  for (const child of activeChildren) terminateChild(child);
   shuttingDown = (async () => {
     let exitCode = 0;
     try {
