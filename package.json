@@ -30,14 +30,14 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "docx": "^9.16.2",
-    "ioredis": "^6.1.0",
+    "ioredis": "^6.1.1",
     "jspdf": "^4.2.1",
-    "lucide-react": "1.84.0",
+    "lucide-react": "1.86.0",
     "meilisearch": "0.63.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.1",
+    "tailwind-merge": "3.7.3",
     "tailwindcss": "4.3.5",
     "zod": "4.6.7"
   },
@@ -47,13 +47,13 @@
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.6",
-    "playwright": "^1.65.1",
+    "playwright": "^1.65.2",
     "typescript": "6.0.3"
   },
   "packageManager": "pnpm@10.33.0",
   "pnpm": {
     "overrides": {
-      "postcss": "8.5.32"
+      "postcss": "8.5.34"
     },
     "ignoredBuiltDependencies": [
       "core-js",

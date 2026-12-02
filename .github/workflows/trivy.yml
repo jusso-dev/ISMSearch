@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=0.76.1
+          version=0.77.0
           archive="trivy_${version}_Linux-64bit.tar.gz"
           base="https://github.com/aquasecurity/trivy/releases/download/v${version}"
           cd "$RUNNER_TEMP"
