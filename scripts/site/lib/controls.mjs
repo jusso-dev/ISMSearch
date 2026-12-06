@@ -144,13 +144,14 @@ export function fieldChanges(before, after, fields = changedFields(before, after
   return changes;
 }
 
-// Shape used by the client-side search (data/latest-controls.json).
+// Shape used by client-side search, comparison and SSP Annex generation.
 export function slimControl(control) {
   return {
     id: control.controlId,
     title: control.displayTitle,
     chapter: control.chapter,
     section: control.section,
+    topic: control.topic,
     statement: control.statement,
     applicability: control.applicability,
     e8: control.essentialEight,

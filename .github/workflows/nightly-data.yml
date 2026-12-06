@@ -41,7 +41,7 @@ jobs:
         run: pnpm install --frozen-lockfile --prod
 
       # Meilisearch indexing is skipped because MEILI_HOST is unset; only data/ is refreshed.
-      - name: Sync ISM OSCAL releases
+      - name: Sync ISM releases (OSCAL and Cyber.gov.au)
         id: ism
         continue-on-error: true
         env:
@@ -74,7 +74,7 @@ jobs:
       - name: Commit changed data
         id: commit
         run: |
-          git add data/
+          git add -A data/
           if git diff --cached --quiet; then
             echo "No data changes."
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -98,11 +98,12 @@ jobs:
           exit 1
 
   # Pushes made with GITHUB_TOKEN do not trigger other workflows, so deploy the
-  # refreshed site from here. This also runs when only the ACSC step failed.
+  # refreshed site from here. `always()` ensures Pages still deploys when data was
+  # committed even if the other sync step reported an error.
   pages:
     name: Publish GitHub Pages
     needs: sync
-    if: ${{ !cancelled() && needs.sync.result != 'skipped' }}
+    if: ${{ always() && !cancelled() && (needs.sync.result == 'success' || needs.sync.outputs.changed == 'true') }}
     permissions:
       contents: read
       pages: write

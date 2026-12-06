@@ -118,8 +118,11 @@ export default async function ControlPage({ params }: Props) {
   if (!control) notFound();
   if (history.controlId !== controlId) redirect(controlHref(history.controlId));
 
+  const releaseFor = (version: string | null) =>
+    version ? manifest.releases.find((release) => release.version === version) ?? null : null;
   const releaseLabel = (version: string | null) =>
-    version ? (manifest.releases.find((release) => release.version === version)?.release ?? displayRelease(version)) : "Unknown";
+    version ? (releaseFor(version)?.release ?? displayRelease(version)) : "Unknown";
+  const sourceHrefFor = (version: string) => oscalSourceUrl(version, releaseFor(version)?.sourceUrl);
   const oldestSynced = manifest.releases[manifest.releases.length - 1]?.version ?? null;
   const lastEntry = history.entries[history.entries.length - 1];
   const removedEntry = !history.latest && lastEntry?.status === "removed" ? lastEntry : null;
@@ -247,12 +250,13 @@ export default async function ControlPage({ params }: Props) {
           <p className="m-0 text-sm text-[var(--muted)]">
             Source:{" "}
             <a
-              href={oscalSourceUrl(sourceVersion)}
+              href={sourceHrefFor(sourceVersion)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-semibold text-[var(--accent-strong)] underline underline-offset-2"
             >
-              Official ISM OSCAL catalogue {releaseLabel(sourceVersion)}
+              Official ISM {releaseFor(sourceVersion)?.sourceType === "cyber-ssp-annex" ? "release" : "OSCAL catalogue"}{" "}
+              {releaseLabel(sourceVersion)}
               <ExternalLink size={13} aria-hidden />
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
@@ -273,7 +277,12 @@ export default async function ControlPage({ params }: Props) {
         </div>
         <ol className="m-0 grid list-none gap-3 border-l-2 border-[var(--line)] p-0 pl-4">
           {[...timeline].reverse().map(({ entry, previous }) => (
-            <TimelineEntry key={`${entry.version}-${entry.status}`} entry={entry} previous={previous} />
+            <TimelineEntry
+              key={`${entry.version}-${entry.status}`}
+              entry={entry}
+              previous={previous}
+              sourceUrl={sourceHrefFor(entry.version)}
+            />
           ))}
         </ol>
       </section>
@@ -290,7 +299,15 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function TimelineEntry({ entry, previous }: { entry: ControlHistoryEntry; previous: IsmControl | null }) {
+function TimelineEntry({
+  entry,
+  previous,
+  sourceUrl,
+}: {
+  entry: ControlHistoryEntry;
+  previous: IsmControl | null;
+  sourceUrl: string;
+}) {
   const otherFields = entry.changedFields.filter((field) => field !== "statement");
   const statementChange =
     entry.status === "changed" && entry.changedFields.includes("statement") && previous && entry.control
@@ -315,12 +332,12 @@ function TimelineEntry({ entry, previous }: { entry: ControlHistoryEntry; previo
           <Chip key={field}>{FIELD_LABEL[field] ?? field}</Chip>
         ))}
         <a
-          href={oscalSourceUrl(entry.version)}
+          href={sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-strong)] underline-offset-2 hover:underline"
         >
-          OSCAL source
+          Official source
           <ExternalLink size={12} aria-hidden />
           <span className="sr-only"> for {entry.release} (opens in a new tab)</span>
         </a>

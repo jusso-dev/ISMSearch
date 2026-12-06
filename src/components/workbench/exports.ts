@@ -1,5 +1,6 @@
 import type { IsmControl } from "@/lib/ism/types";
 import { toCsv } from "@/lib/csv";
+import { buildWorkbenchSspAnnexXlsx } from "@/lib/ssp-annex";
 import { controlDisplayTitle, displayClassification, displayRelease } from "@/components/control-id";
 import type { CompareResponse, PolicyResponse, SspResponse } from "./constants";
 
@@ -78,6 +79,20 @@ export function downloadSspCsv(result: SspResponse) {
     { key: "notes", label: "Notes" },
   ]);
   downloadCsv(`ism-ssp-${displayRelease(result.version)}.csv`, csv);
+}
+
+export function downloadSspAnnexXlsx(result: SspResponse) {
+  const bytes = buildWorkbenchSspAnnexXlsx({
+    boundary: result.boundary,
+    version: result.version,
+    generatedAt: result.generatedAt,
+    mode: result.mode,
+    rows: result.rows,
+  });
+  downloadBlob(
+    `ism-ssp-annex-${displayRelease(result.version)}.xlsx`,
+    new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+  );
 }
 
 export function downloadDiffCsv(result: CompareResponse) {

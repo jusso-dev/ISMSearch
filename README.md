@@ -98,10 +98,13 @@ the `.nojekyll` marker from a previous site build, and rejects paths that overla
 | `/controls/` | The latest release grouped by chapter and section. |
 | `/controls/ISM-1234/` | A page for every control ever published, including removed ones, with history and word-level diffs. |
 | `/releases/` | Every release with added, changed and removed counts, plus per-release change pages and `changes.csv`. |
+| `/compare/` | Interactive side-by-side comparison between any two tracked ISM versions with word-level statement diffs, chapter/keyword filtering and CSV export. |
+| `/irap/` | Client-side IRAP Assessment Workbench with browser auto-save, portable JSON export/re-import, bulk chapter updates, findings summary, and completed ASD SSP Annex (`.xlsx`/`.csv`) export. |
+| `/ssp/` | Client-side System Security Plan (SSP) Annex generator producing ASD-aligned multi-sheet `.xlsx` workbooks (`Info`, `Principles`, `Controls`) and `.csv` exports for any ISM release. |
 | `/advisories/` | The archived ACSC alerts and advisories. |
 | `/advisories.xml`, `/advisories.json` | Advisories as RSS 2.0 and JSON Feed 1.1. |
 | `/releases.xml` | RSS feed of ISM releases. |
-| `/api/status.json`, `/api/releases.json`, `/api/releases/<version>/changes.json`, `/api/controls.json`, `/api/controls/<ID>.json`, `/api/advisories.json` | A static JSON API (`schemaVersion` 1). |
+| `/api/status.json`, `/api/releases.json`, `/api/releases/<version>/changes.json`, `/api/controls.json`, `/api/controls/<ID>.json`, `/api/advisories.json`, `/data/releases/<version>.json` | Static JSON API and per-release control snapshots (`schemaVersion` 1). |
 
 Build and check it locally:
 
@@ -111,7 +114,7 @@ SITE_BASE_URL=http://localhost:3000/ pnpm build:site && npx serve site-dist
 ```
 
 The site uses relative links only, a strict Content Security Policy (no inline scripts or styles) and escapes all upstream
-text. The Ask, SSP, policy and jobs features need the local services, so the static site leaves them out.
+text. Features requiring local Ollama or Redis services (Ask, Policy drafting, BullMQ jobs) remain in the local workbench.
 
 ## Data Pipeline
 

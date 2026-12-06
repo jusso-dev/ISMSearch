@@ -10,7 +10,7 @@ import { Chip } from "@/components/ui/chip";
 import { controlHref, controlIdFromQuery, displayRelease } from "@/components/control-id";
 import type { ErrorInfo } from "./api";
 import { EXAMPLE_QUERIES, type AskResponse, type PolicyResponse, type SspMode, type SspResponse, type StreamStatus } from "./constants";
-import { downloadPolicyDocx, downloadPolicyPdf, downloadSspCsv } from "./exports";
+import { downloadPolicyDocx, downloadPolicyPdf, downloadSspAnnexXlsx, downloadSspCsv } from "./exports";
 import { MarkdownPreview } from "./markdown";
 import { ControlIdLink, ControlRow, ErrorNotice, SkeletonState } from "./ui";
 
@@ -332,10 +332,16 @@ function SspResult({ result, mode, busy }: { result: SspResponse; mode: SspMode;
             </h3>
             <p className="mt-2 max-w-[75ch] leading-relaxed text-[var(--muted)]">{result.boundary}</p>
           </div>
-          <Button type="button" onClick={() => downloadSspCsv(result)} disabled={!result.rows.length}>
-            <Download size={16} aria-hidden />
-            Download CSV
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={() => downloadSspAnnexXlsx(result)} disabled={!result.rows.length}>
+              <Download size={16} aria-hidden />
+              Download SSP Annex (.xlsx)
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => downloadSspCsv(result)} disabled={!result.rows.length}>
+              <Download size={16} aria-hidden />
+              Download CSV
+            </Button>
+          </div>
         </div>
         {isTruncated && (
           <p

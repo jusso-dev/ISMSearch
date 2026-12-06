@@ -34,12 +34,15 @@ import {
 import {
   aboutPage,
   advisoriesPage,
+  comparePage,
   controlPage,
   controlsIndexPage,
   homePage,
+  irapPage,
   notFoundPage,
   releasePage,
   releasesIndexPage,
+  sspPage,
 } from "./templates.mjs";
 
 const SITE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -219,6 +222,7 @@ export async function buildSite(options = {}) {
     ismGeneratedAt: manifest.generatedAt ?? latest.syncedAt ?? null,
     advisoriesUpdatedAt: advisories.fetchedAt,
     releaseCount: releases.length,
+    releaseSourceUrls: new Map(releases.map((release) => [release.version, release.sourceUrl])),
     abs: (target) => absoluteUrl(baseUrl, target),
   };
 
@@ -240,6 +244,9 @@ export async function buildSite(options = {}) {
     page(controlPath(history.controlId), controlPage(ctx, { history, chapterSlugs, diffFor }));
   }
   page("releases/", releasesIndexPage(ctx, { releases, diffs }));
+  page("compare/", comparePage(ctx, { releases }));
+  page("irap/", irapPage(ctx, { releases, latest }));
+  page("ssp/", sspPage(ctx, { releases, latest, chapters }));
   releases.forEach((release, i) => {
     page(
       releasePath(release.version),
@@ -312,11 +319,23 @@ export async function buildSite(options = {}) {
     );
   }
 
-  // Search data
+  // Search, compare & SSP Annex data
   put(
     "data/latest-controls.json",
     json({ version: latest.version, count: latest.controls.length, controls: latest.controls.map(slimControl) }),
   );
+  for (const release of releases) {
+    put(
+      `data/releases/${release.version}.json`,
+      json({
+        version: release.version,
+        release: release.release,
+        releaseDate: release.releaseDate,
+        count: release.controls.length,
+        controls: release.controls.map(slimControl),
+      }),
+    );
+  }
 
   // Static API
   const releaseSummaries = [...releases].reverse().map((release) => {
@@ -330,7 +349,7 @@ export async function buildSite(options = {}) {
       previousVersion: diff?.previousVersion ?? null,
       changes: diff ? diff.counts : null,
       sourceUrl: release.sourceUrl,
-      officialSourceUrl: officialSourceUrl(release.version),
+      officialSourceUrl: officialSourceUrl(release.version, release.sourceUrl),
       syncedAt: release.syncedAt,
       url: ctx.abs(releasePath(release.version)),
     };
@@ -520,11 +539,25 @@ export async function buildSite(options = {}) {
     ...(await readdir(path.join(SITE_DIR, "assets"))).sort().map((name) => [path.join(SITE_DIR, "assets", name), name]),
     [path.join(SITE_DIR, "lib", "csv.mjs"), "csv.js"],
     [path.join(SITE_DIR, "lib", "search.mjs"), "search-core.js"],
+    [path.join(SITE_DIR, "lib", "diff.mjs"), "diff-core.js"],
+    [path.join(SITE_DIR, "lib", "compare.mjs"), "compare-core.js"],
+    [path.join(SITE_DIR, "lib", "xlsx-write.mjs"), "xlsx-write.js"],
   ];
   for (const [from, name] of assetCopies) {
     await copyFile(from, path.join(assetsOut, name));
     bytes += (await readFile(from)).length;
   }
+  const sspCoreSource = (await readFile(path.join(SITE_DIR, "lib", "ssp.mjs"), "utf8"))
+    .replace('from "./search.mjs"', 'from "./search-core.js"')
+    .replace('from "./xlsx-write.mjs"', 'from "./xlsx-write.js"');
+  await writeFile(path.join(assetsOut, "ssp-core.js"), sspCoreSource);
+  bytes += Buffer.byteLength(sspCoreSource);
+
+  const irapCoreSource = (await readFile(path.join(SITE_DIR, "lib", "irap.mjs"), "utf8"))
+    .replace('from "./ssp.mjs"', 'from "./ssp-core.js"')
+    .replace('from "./xlsx-write.mjs"', 'from "./xlsx-write.js"');
+  await writeFile(path.join(assetsOut, "irap-core.js"), irapCoreSource);
+  bytes += Buffer.byteLength(irapCoreSource);
 
   const htmlPages = [...files.keys()].filter((file) => file.endsWith(".html")).length;
   const summary = {
@@ -539,7 +572,7 @@ export async function buildSite(options = {}) {
     advisories: advisories.count,
     advisoriesStale: stale,
     htmlPages,
-    files: files.size + assetCopies.length,
+    files: files.size + assetCopies.length + 2,
     bytes,
     durationMs: Math.round(performance.now() - started),
   };

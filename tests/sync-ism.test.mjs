@@ -6,22 +6,30 @@ import { describe, it } from "node:test";
 
 import { readJsonIfExists, serializeJson, writeFileAtomic, writeJsonIfChanged } from "../scripts/lib/io.mjs";
 import {
+  SOURCE_TYPE_CYBER_SSP_ANNEX,
   buildCandidates,
   buildManifest,
   chooseManifest,
   compareVersions,
+  extractMonthlyReleasesFromCyberIsmPage,
+  extractSspAnnexUrlFromReleasePage,
   extractVersionsFromCyberPage,
   extractVersionsFromRss,
+  findSupersededProvisionalVersions,
   isUsableReleaseFile,
   manifestsEquivalent,
   normalizeCatalog,
+  normalizeSspAnnexWorkbook,
   parseGithubTags,
   parseReleaseLimit,
   planDownloads,
   resolveVersion,
   sortVersionsDesc,
   validateRelease,
+  versionForCyberMonthlyRelease,
 } from "../scripts/lib/ism.mjs";
+import { readXlsxSheets } from "../scripts/lib/xlsx-read.mjs";
+import { buildXlsxWorkbook } from "../scripts/site/lib/xlsx-write.mjs";
 
 const RSS_FEED = "https://www.cyber.gov.au/rss/news";
 
@@ -274,5 +282,100 @@ describe("byte-stable JSON writes", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("cyber.gov.au monthly ISM release & SSP Annex sync", () => {
+  it("extracts monthly release pages newest first", () => {
+    const html = `
+      <a href="/ism/2026-09">September 2026</a>
+      <a href="/ism/2026-12">December 2026</a>
+      <a href="https://www.cyber.gov.au/ism/2026-12">Duplicate</a>
+    `;
+    const releases = extractMonthlyReleasesFromCyberIsmPage(html);
+    assert.deepEqual(
+      releases.map((r) => r.yearMonth),
+      ["2026.12", "2026.09"],
+    );
+    assert.equal(releases[0].url, "https://www.cyber.gov.au/ism/2026-12");
+  });
+
+  it("extracts official SSP annex xlsx link and rejects off-site URLs", () => {
+    const ok = extractSspAnnexUrlFromReleasePage(
+      `<a href="/sites/default/files/2026-11/System%20security%20plan%20annex%20template%20%28December%202026%29.xlsx">SSP Annex</a>`,
+      "https://www.cyber.gov.au/ism/2026-12",
+    );
+    assert.equal(
+      ok,
+      "https://www.cyber.gov.au/sites/default/files/2026-11/System%20security%20plan%20annex%20template%20%28December%202026%29.xlsx",
+    );
+    const evil = extractSspAnnexUrlFromReleasePage(
+      `<a href="https://evil.example/System%20security%20plan%20annex.xlsx">Evil</a>`,
+      "https://www.cyber.gov.au/ism/2026-12",
+    );
+    assert.equal(evil, null);
+  });
+
+  it("derives valid version tags from Last-Modified or defaults to day 1", () => {
+    assert.equal(versionForCyberMonthlyRelease("2026.12", "Wed, 02 Dec 2026 21:19:22 GMT"), "v2026.12.2");
+    assert.equal(versionForCyberMonthlyRelease("2026.12", "Mon, 30 Nov 2026 00:00:00 GMT"), "v2026.12.1");
+    assert.equal(versionForCyberMonthlyRelease("2026.12", null), "v2026.12.1");
+  });
+
+  it("normalises an SSP annex workbook with bullet conversion and E8 carry-forward", () => {
+    const xlsx = buildXlsxWorkbook([
+      {
+        name: "Principles - December 2026",
+        rows: [
+          ["Function", "Identifier", "Topic", "Description"],
+          ["GOVERN", "GOV-01", "Executive accountability", "The board is accountable."],
+        ],
+      },
+      {
+        name: "Controls - December 2026",
+        rows: [
+          ["Guideline", "Section", "Topic", "Identifier", "Revision", "Updated", "NC", "OS", "P", "S", "TS", "Description"],
+          [
+            "Guidelines for email",
+            "Email servers",
+            "Filtering",
+            "ISM-0123",
+            "3",
+            "Dec-26",
+            "Yes",
+            "Yes",
+            "Yes",
+            "No",
+            "No",
+            "Email is filtered:\n• rule one\n• rule two",
+          ],
+        ],
+      },
+    ]);
+    const sheets = readXlsxSheets(Buffer.from(xlsx));
+    const snapshot = normalizeSspAnnexWorkbook("v2026.12.2", sheets, {
+      sourceUrl: "https://www.cyber.gov.au/ism/2026-12",
+      syncedAt: "2026-12-06T00:00:00.000Z",
+      essentialEightByControlId: new Map([["ISM-0123", ["ML1", "ML2"]]]),
+    });
+    assert.equal(snapshot.sourceType, SOURCE_TYPE_CYBER_SSP_ANNEX);
+    assert.equal(snapshot.count, 2);
+    assert.equal(snapshot.controls[0].controlId, "ISM-PRINCIPLE-GOV-01");
+    assert.equal(snapshot.controls[0].chapter, "Cyber security principles");
+    assert.equal(snapshot.controls[1].controlId, "ISM-0123");
+    assert.deepEqual(snapshot.controls[1].applicability, ["NC", "OS", "P"]);
+    assert.deepEqual(snapshot.controls[1].essentialEight, ["ML1", "ML2"]);
+    assert.equal(snapshot.controls[1].statement, "Email is filtered:\n\n- rule one\n- rule two");
+  });
+
+  it("identifies superseded provisional releases once OSCAL or a newer provisional arrives", () => {
+    const list = [
+      { ...summary("v2026.12.2"), sourceType: SOURCE_TYPE_CYBER_SSP_ANNEX },
+      summary("v2026.12.9"),
+      { ...summary("v2027.03.1"), sourceType: SOURCE_TYPE_CYBER_SSP_ANNEX },
+      { ...summary("v2027.03.5"), sourceType: SOURCE_TYPE_CYBER_SSP_ANNEX },
+      summary("v2026.09.4"),
+    ];
+    assert.deepEqual(findSupersededProvisionalVersions(list), ["v2027.03.1", "v2026.12.2"]);
   });
 });

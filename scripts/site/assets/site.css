@@ -1028,6 +1028,306 @@ ins {
   margin: 0.35rem 0;
 }
 
+/* ---------------------------------------------------------------- compare & ssp tools */
+
+.tool-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.compare-controls {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.compare-selectors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.compare-swap-wrap {
+  padding-bottom: 0.1rem;
+}
+
+.compare-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.compare-filter-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex: 1 1 20rem;
+  justify-content: flex-end;
+}
+
+.compare-filter-inputs select,
+.compare-filter-inputs input {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  min-width: 12rem;
+}
+
+.compare-item.compare-added {
+  border-left: 3px solid var(--accent);
+}
+
+.compare-item.compare-changed {
+  border-left: 3px solid var(--amber);
+}
+
+.compare-item.compare-removed {
+  border-left: 3px solid var(--coral);
+}
+
+.field textarea {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ---------------------------------------------------------------- irap workbench */
+
+.irap-toolbar {
+  display: grid;
+  gap: 0.6rem;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.irap-toolbar.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.irap-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.irap-toolbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.button-danger {
+  color: var(--coral-ink);
+  border-color: oklch(0.82 0.06 31);
+}
+
+.button-danger:hover {
+  background: var(--coral-soft);
+  color: var(--coral-ink);
+}
+
+.irap-progress-panel {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.irap-progress-head {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.irap-progress-head progress {
+  width: 100%;
+  height: 0.65rem;
+  accent-color: var(--accent);
+}
+
+.irap-stats {
+  margin: 0;
+}
+
+.irap-stats .stat-effective .stat {
+  color: var(--accent-strong);
+}
+
+.irap-stats .stat-ineffective .stat {
+  color: var(--coral-ink);
+}
+
+.irap-stats .stat-novis .stat {
+  color: var(--amber-ink);
+}
+
+.irap-filters-bar {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.irap-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.5rem;
+}
+
+.irap-filter-grid input,
+.irap-filter-grid select {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.irap-bulk {
+  margin-bottom: 0.9rem;
+}
+
+.irap-bulk summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.irap-bulk[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+.irap-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0.95rem 1rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.irap-card.outcome-effective {
+  border-left-color: var(--accent);
+}
+
+.irap-card.outcome-alternate {
+  border-left-color: oklch(0.55 0.12 245);
+}
+
+.irap-card.outcome-ineffective {
+  border-left-color: var(--coral);
+}
+
+.irap-card.outcome-novisibility {
+  border-left-color: var(--amber);
+}
+
+.irap-card.outcome-na {
+  border-left-color: var(--subtle);
+}
+
+.irap-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.irap-outcome-badge.outcome-effective {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.irap-outcome-badge.outcome-alternate {
+  background: oklch(0.93 0.04 245);
+  color: oklch(0.36 0.11 245);
+}
+
+.irap-outcome-badge.outcome-ineffective {
+  background: var(--coral-soft);
+  color: var(--coral-ink);
+}
+
+.irap-outcome-badge.outcome-novisibility {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+
+.irap-outcome-badge.outcome-na,
+.irap-outcome-badge.outcome-pending {
+  background: var(--paper-2);
+  color: var(--muted);
+}
+
+.irap-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.55rem 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.irap-field {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.irap-field-wide {
+  grid-column: 1 / -1;
+}
+
+.irap-field-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.irap-select,
+.irap-input,
+.irap-textarea {
+  width: 100%;
+  padding: 0.38rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 0.9rem;
+}
+
+.irap-textarea {
+  resize: vertical;
+  min-height: 3.4rem;
+}
+
+@media (max-width: 680px) {
+  .compare-selectors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compare-filter-inputs {
+    justify-content: stretch;
+  }
+
+  .compare-filter-inputs select,
+  .compare-filter-inputs input {
+    width: 100%;
+  }
+}
+
 /* ---------------------------------------------------------------- responsive */
 
 @media (max-width: 860px) {

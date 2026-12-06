@@ -62,7 +62,10 @@ export function slugify(text) {
   );
 }
 
-export function officialSourceUrl(version) {
+export function officialSourceUrl(version, sourceUrl = null) {
+  if (typeof sourceUrl === "string" && /^https:\/\/(?:www\.)?cyber\.gov\.au\//i.test(sourceUrl)) {
+    return sourceUrl;
+  }
   return `https://github.com/AustralianCyberSecurityCentre/ism-oscal/blob/${encodeURIComponent(version)}/ISM_catalog.json`;
 }
 

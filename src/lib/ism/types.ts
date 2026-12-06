@@ -25,6 +25,7 @@ export type IsmRelease = {
   release: string;
   title: string;
   sourceUrl: string;
+  sourceType?: string;
   count: number;
   syncedAt: string;
 };
@@ -100,6 +101,12 @@ export type SspRow = {
   controlTitle: string;
   controlStatement: string;
   ismSection: string;
+  chapter?: string;
+  topic?: string;
+  revision?: string | null;
+  updated?: string | null;
+  applicability?: string[];
+  essentialEight?: string[];
   classificationApplicability: string;
   implementationStatus: "Not assessed" | "Planned" | "Implemented" | "Not applicable";
   implementationDescription: string;

@@ -13,19 +13,27 @@
 //   ISM_STRICT          "0" to downgrade validation failures of GitHub-tagged releases to warnings
 //   GITHUB_TOKEN        optional, raises the GitHub API rate limit for tag discovery
 //   MEILI_HOST          when set, index all releases into Meilisearch (MEILI_MASTER_KEY)
-import { readdir } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { fetchText } from "./lib/http.mjs";
+import { fetchBuffer, fetchText } from "./lib/http.mjs";
 import { readJsonIfExists, writeFileAtomic, serializeJson } from "./lib/io.mjs";
 import {
+  CYBER_ISM_PAGE,
+  CYBER_OSCAL_PAGE,
   GITHUB_REPO,
   buildCandidates,
   buildManifest,
   chooseManifest,
+  cyberOscalCatalogUrlFor,
+  extractMonthlyReleasesFromCyberIsmPage,
+  extractSspAnnexUrlFromReleasePage,
   extractVersionsFromCyberPage,
   extractVersionsFromRss,
+  findSupersededProvisionalVersions,
+  isProvisionalRelease,
   isUsableReleaseFile,
   normalizeCatalog,
+  normalizeSspAnnexWorkbook,
   parseGithubTags,
   parseReleaseLimit,
   planDownloads,
@@ -33,8 +41,11 @@ import {
   sortVersionsDesc,
   sourceUrlFor,
   validateRelease,
+  versionForCyberMonthlyRelease,
+  yearMonthOf,
 } from "./lib/ism.mjs";
 import { errorMessage, fail, warn } from "./lib/log.mjs";
+import { readXlsxSheets } from "./lib/xlsx-read.mjs";
 
 const PROJECT_ROOT = process.cwd();
 const DATA_DIR = process.env.ISM_DATA_DIR ?? path.join(PROJECT_ROOT, "data", "ism");
@@ -43,7 +54,6 @@ const MANIFEST_PATH = path.join(DATA_DIR, "manifest.json");
 const RELEASE_LIMIT = parseReleaseLimit(process.env.ISM_RELEASE_COUNT ?? "all");
 const FORCE = process.env.ISM_FORCE_RESYNC === "1";
 const STRICT = process.env.ISM_STRICT !== "0";
-const CYBER_OSCAL_PAGE = "https://www.cyber.gov.au/business-government/asds-cyber-security-frameworks/ism/ism-oscal-releases";
 const CYBER_NEWS_RSS = process.env.CYBER_RSS_URL ?? "https://www.cyber.gov.au/rss/news";
 // cyber.gov.au's WAF tarpits user agents containing "http"/"github", so keep this plain.
 const USER_AGENT = process.env.SYNC_USER_AGENT ?? "ISMSearch ISM sync (jusso-dev/ISMSearch)";
@@ -111,23 +121,140 @@ async function loadExistingSummaries() {
 }
 
 async function fetchCatalogText(version) {
-  return fetchText(sourceUrlFor(version), {
-    headers: { ...baseHeaders, accept: "application/json" },
-    timeoutMs: 120_000,
-  });
+  const urls = [sourceUrlFor(version), cyberOscalCatalogUrlFor(version)];
+  let lastError;
+  for (const url of urls) {
+    try {
+      const text = await fetchText(url, {
+        headers: { ...baseHeaders, accept: "application/json" },
+        timeoutMs: 120_000,
+      });
+      return { text, sourceUrl: url };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
 }
 
 /** Parse and normalise a downloaded catalog; returns { snapshot } or { problems }. */
-function buildSnapshot(version, text, previous) {
+function buildSnapshot(version, text, previous, sourceUrl) {
   let snapshot;
   try {
     // Preserve the original syncedAt when force re-syncing an existing release.
     snapshot = normalizeCatalog(version, JSON.parse(text), { syncedAt: previous?.syncedAt ?? new Date().toISOString() });
+    if (sourceUrl) snapshot.sourceUrl = sourceUrl;
   } catch (error) {
     return { problems: [errorMessage(error)] };
   }
   const problems = validateRelease(snapshot);
   return problems.length > 0 ? { problems } : { snapshot };
+}
+
+async function loadLatestOscalEssentialEight(existing) {
+  const officialVersions = sortVersionsDesc(
+    [...existing.values()].filter((summary) => !isProvisionalRelease(summary)).map((summary) => summary.version),
+  );
+  const latestOfficial = officialVersions[0];
+  if (!latestOfficial) return new Map();
+  const snapshot = await readJsonIfExists(path.join(RELEASES_DIR, `${latestOfficial}.json`));
+  const map = new Map();
+  for (const control of snapshot?.controls ?? []) {
+    if (control?.controlId && Array.isArray(control.essentialEight) && control.essentialEight.length > 0) {
+      map.set(control.controlId.toUpperCase(), control.essentialEight);
+    }
+  }
+  return map;
+}
+
+/**
+ * Check cyber.gov.au/ism for a monthly ISM release (e.g. /ism/2026-12) that ASD has
+ * published before releasing the matching OSCAL tag. When found, ingest the official
+ * ASD SSP Annex template workbook as a provisional release until OSCAL catches up.
+ */
+async function syncCyberMonthlyReleases(existing) {
+  let indexHtml;
+  try {
+    indexHtml = await fetchText(CYBER_ISM_PAGE, { headers: { ...baseHeaders, accept: "text/html" } });
+  } catch (error) {
+    warn(`ISM monthly release discovery via ${CYBER_ISM_PAGE} failed: ${errorMessage(error)}`);
+    return;
+  }
+
+  const monthly = extractMonthlyReleasesFromCyberIsmPage(indexHtml);
+  if (!monthly.length) return;
+
+  const officialMonths = new Set(
+    [...existing.values()]
+      .filter((summary) => !isProvisionalRelease(summary))
+      .map((summary) => yearMonthOf(summary.version))
+      .filter(Boolean),
+  );
+  const latestOfficialMonth = sortVersionsDesc([...officialMonths].map((ym) => `v${ym}.0`))[0] ?? null;
+  let essentialEightByControlId = null;
+
+  for (const release of monthly) {
+    if (officialMonths.has(release.yearMonth)) continue;
+    // Only backfill monthly web releases newer than our latest official OSCAL month.
+    if (latestOfficialMonth && sortVersionsDesc([`v${release.yearMonth}.0`, latestOfficialMonth])[0] !== `v${release.yearMonth}.0`) {
+      continue;
+    }
+
+    let releaseHtml;
+    try {
+      releaseHtml = await fetchText(release.url, { headers: { ...baseHeaders, accept: "text/html" } });
+    } catch (error) {
+      warn(`Could not fetch ISM release page ${release.url}: ${errorMessage(error)}`);
+      continue;
+    }
+
+    const annexUrl = extractSspAnnexUrlFromReleasePage(releaseHtml, release.url);
+    if (!annexUrl) {
+      warn(`No SSP annex template (.xlsx) link found on ${release.url}`);
+      continue;
+    }
+
+    let download;
+    try {
+      download = await fetchBuffer(annexUrl, { headers: baseHeaders, timeoutMs: 120_000 });
+    } catch (error) {
+      warn(`Failed to download SSP annex template from ${annexUrl}: ${errorMessage(error)}`);
+      continue;
+    }
+
+    const version = versionForCyberMonthlyRelease(release.yearMonth, download.lastModified);
+    if (!FORCE && existing.has(version)) {
+      console.log(`Cyber.gov.au monthly release ${version} is already on disk.`);
+      continue;
+    }
+
+    if (essentialEightByControlId === null) {
+      essentialEightByControlId = await loadLatestOscalEssentialEight(existing);
+    }
+
+    let snapshot;
+    try {
+      const sheets = readXlsxSheets(download.buffer);
+      snapshot = normalizeSspAnnexWorkbook(version, sheets, {
+        sourceUrl: release.url,
+        syncedAt: existing.get(version)?.syncedAt ?? new Date().toISOString(),
+        essentialEightByControlId,
+      });
+    } catch (error) {
+      warn(`Failed to parse SSP annex workbook for ${version}: ${errorMessage(error)}`);
+      continue;
+    }
+
+    const problems = validateRelease(snapshot);
+    if (problems.length > 0) {
+      warn(`Rejected cyber.gov.au release ${version}: ${problems.join("; ")}`);
+      continue;
+    }
+
+    await writeFileAtomic(path.join(RELEASES_DIR, `${version}.json`), serializeJson(snapshot));
+    existing.set(version, releaseSummary(snapshot));
+    console.log(`Wrote ${snapshot.version} from cyber.gov.au SSP annex with ${snapshot.count} controls.`);
+  }
 }
 
 async function indexAllReleases(versions) {
@@ -204,9 +331,9 @@ async function main() {
   let corrupt = 0;
   let failedDownloads = 0;
   for (const { version, confirmed } of downloads) {
-    let text;
+    let fetched;
     try {
-      text = await fetchCatalogText(version);
+      fetched = await fetchCatalogText(version);
     } catch (error) {
       // Unconfirmed scraped candidates may not be actual tags, but a failed confirmed
       // download means this run cannot claim the archive is current.
@@ -215,7 +342,7 @@ async function main() {
       continue;
     }
 
-    const { snapshot, problems } = buildSnapshot(version, text, existing.get(version));
+    const { snapshot, problems } = buildSnapshot(version, fetched.text, existing.get(version), fetched.sourceUrl);
     if (!snapshot) {
       const message = `Rejected ${version}${confirmed ? "" : " (not a GitHub tag)"}: ${problems.join("; ")}`;
       if (confirmed && STRICT) {
@@ -230,6 +357,17 @@ async function main() {
     await writeFileAtomic(path.join(RELEASES_DIR, `${version}.json`), serializeJson(snapshot));
     existing.set(version, releaseSummary(snapshot));
     console.log(`Wrote ${snapshot.version} with ${snapshot.count} controls.`);
+  }
+
+  // Also check cyber.gov.au/ism for newer monthly releases published ahead of OSCAL tags.
+  await syncCyberMonthlyReleases(existing);
+
+  // Drop provisional cyber.gov.au snapshots once superseded by an official OSCAL release
+  // (or a newer provisional build for the same month).
+  for (const superseded of findSupersededProvisionalVersions(existing.values())) {
+    existing.delete(superseded);
+    await rm(path.join(RELEASES_DIR, `${superseded}.json`), { force: true });
+    console.log(`Removed superseded provisional release ${superseded}.`);
   }
 
   if (existing.size === 0) {

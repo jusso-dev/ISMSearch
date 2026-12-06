@@ -13,8 +13,7 @@ import { getJobsSnapshot } from "@/lib/jobs/queues";
 export type { HealthCheck, HealthStatus };
 export { overallHealthStatus };
 
-export const CYBER_OSCAL_PAGE =
-  "https://www.cyber.gov.au/business-government/asds-cyber-security-frameworks/ism/ism-oscal-releases";
+export const CYBER_OSCAL_PAGE = "https://www.cyber.gov.au/ism/oscal";
 export const ACSC_ALERTS_RSS_URL = "https://www.cyber.gov.au/rss/alerts";
 export const GITHUB_TAGS_URL =
   "https://api.github.com/repos/AustralianCyberSecurityCentre/ism-oscal/tags?per_page=1";

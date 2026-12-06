@@ -5,6 +5,14 @@ import { html, raw } from "./lib/escape.mjs";
 import { CLASSIFICATIONS, ESSENTIAL_EIGHT, classificationLabel } from "./lib/controls.mjs";
 import { SEVERITIES, TYPES } from "./lib/advisories.mjs";
 import { formatDate, formatDateTime } from "./lib/dates.mjs";
+import {
+  ASSESSMENT_OUTCOMES,
+  ASSESSMENT_STAGES,
+  DEFAULT_RESPONSIBILITIES,
+  IMPLEMENTATION_SOURCES,
+  IMPLEMENTATION_STATUSES,
+  RISK_RATINGS,
+} from "./lib/irap.mjs";
 import { controlPath, officialSourceUrl, rel, releasePath } from "./lib/url.mjs";
 
 export const REPO_URL = "https://github.com/jusso-dev/ISMSearch";
@@ -15,6 +23,9 @@ const NAV = [
   { key: "search", label: "Search", target: "" },
   { key: "controls", label: "Browse controls", target: "controls/" },
   { key: "releases", label: "Releases", target: "releases/" },
+  { key: "compare", label: "Compare", target: "compare/" },
+  { key: "irap", label: "IRAP", target: "irap/" },
+  { key: "ssp", label: "SSP Annex", target: "ssp/" },
   { key: "advisories", label: "Advisories", target: "advisories/" },
   { key: "about", label: "About", target: "about/" },
 ];
@@ -215,10 +226,13 @@ export function homePage(ctx, data) {
   const body = html`
 <section class="hero" aria-labelledby="page-title">
   <h1 id="page-title">ISM Explorer</h1>
-  <p class="lede">Search the latest Australian Information Security Manual controls, trace how each control changed across releases and keep recent ACSC alerts close by.</p>
+  <p class="lede">Search the latest Australian Information Security Manual controls, compare any two ISM versions, run an in-browser IRAP assessment with JSON export/re-import, and generate ASD-aligned SSP Annexes.</p>
   <p class="hero-meta">
     <span><a href="${r(releasePath(latest.version))}">ISM ${latest.version}</a></span>
     <span>${plural(latest.controls.length, "control")}</span>
+    <span><a href="${r("compare/")}">Compare versions</a></span>
+    <span><a href="${r("irap/")}">IRAP Workbench</a></span>
+    <span><a href="${r("ssp/")}">Generate SSP Annex</a></span>
     <span>Advisories updated ${formatDate(advisories.fetchedAt) ?? "unknown"}</span>
     <span>Site built ${formatDateTime(ctx.buildTime)}</span>
   </p>
@@ -281,7 +295,7 @@ export function homePage(ctx, data) {
     </ul>`
         : html`<p>This is the first tracked release, so there is nothing to compare yet.</p>`
     }
-    <p><a href="${r(releasePath(latest.version))}">See every change in ${latest.version}</a> · <a href="${r("releases/")}">All releases</a></p>
+    <p><a href="${r(releasePath(latest.version))}">See every change in ${latest.version}</a> · <a href="${r("compare/")}">Compare any two versions</a> · <a href="${r("ssp/")}">Generate SSP Annex</a></p>
   </section>
   <section aria-labelledby="advisories-title" class="panel">
     <h2 id="advisories-title">Latest ACSC alerts and advisories</h2>
@@ -410,7 +424,7 @@ export function controlPage(ctx, data) {
       <div><dt>Releases containing it</dt><dd>${num(history.presentIn)} of ${num(ctx.releaseCount)}</dd></div>
     </dl>
     <p class="actions">
-      <a class="button" href="${officialSourceUrl(control.version)}" rel="noopener noreferrer">Official source (${control.version} OSCAL)</a>
+      <a class="button" href="${officialSourceUrl(control.version, ctx.releaseSourceUrls?.get(control.version))}" rel="noopener noreferrer">Official source (${control.version})</a>
       <a class="button button-quiet" href="${apiHref}">JSON</a>
       <button type="button" class="button button-quiet" data-copy="${id}" hidden>Copy control ID</button>
       <button type="button" class="button button-quiet" data-copy="${ctx.abs(controlPath(id))}" hidden>Copy link</button>
@@ -466,7 +480,7 @@ export function releasesIndexPage(ctx, data) {
   const body = html`
 <h1>ISM releases</h1>
 <p class="lede">${plural(releases.length, "tracked release")} of the ISM OSCAL catalogue. Counts compare each release with the one before it.</p>
-<p class="actions"><a class="button button-quiet" href="${r("releases.xml")}">RSS feed of releases</a> <a class="button button-quiet" href="${r("api/releases.json")}">JSON</a></p>
+<p class="actions"><a class="button" href="${r("compare/")}">Compare any two versions</a> <a class="button button-quiet" href="${r("ssp/")}">Generate SSP Annex</a> <a class="button button-quiet" href="${r("releases.xml")}">RSS feed of releases</a> <a class="button button-quiet" href="${r("api/releases.json")}">JSON</a></p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Release table">
 <table class="data-table">
   <thead><tr><th scope="col">Version</th><th scope="col">Release date</th><th scope="col" class="num">Controls</th><th scope="col" class="num">Added</th><th scope="col" class="num">Changed</th><th scope="col" class="num">Removed</th></tr></thead>
@@ -530,8 +544,10 @@ export function releasePage(ctx, data) {
 </ul>
 <p class="actions">
   <a class="button" href="changes.csv" download>Download changes CSV</a>
+  <a class="button button-quiet" href="${r(`compare/?from=${encodeURIComponent(diff.previousVersion)}&to=${encodeURIComponent(release.version)}`)}">Compare interactively</a>
+  <a class="button button-quiet" href="${r(`ssp/?version=${encodeURIComponent(release.version)}`)}">Generate SSP Annex</a>
   <a class="button button-quiet" href="${r(`api/releases/${release.version}/changes.json`)}">JSON</a>
-  <a class="button button-quiet" href="${officialSourceUrl(release.version)}" rel="noopener noreferrer">Official source</a>
+  <a class="button button-quiet" href="${officialSourceUrl(release.version, release.sourceUrl)}" rel="noopener noreferrer">Official source</a>
 </p>
 ${diff.changed.some((item) => item.fields.includes("statement")) ? DIFF_LEGEND : ""}
 ${groupSection("added", "Added", diff.added, (item) => html`<p class="control-head">${controlLink(item)}${item.reintroduced ? html` <span class="badge badge-reintroduced">Reintroduced</span>` : ""}</p><p class="statement">${item.control.statement}</p>`)}
@@ -544,7 +560,7 @@ ${groupSection(
 )}
 ${groupSection("removed", "Removed", diff.removed, (item) => html`<p class="control-head">${controlLink(item)}</p><p class="statement">${item.control.statement}</p>`)}`
     : html`<p class="notice">This is the earliest tracked release, so there is no earlier release to compare with. It contains ${plural(release.controls.length, "control")}.</p>
-<p class="actions"><a class="button button-quiet" href="${officialSourceUrl(release.version)}" rel="noopener noreferrer">Official source</a></p>`;
+<p class="actions"><a class="button button-quiet" href="${r(`ssp/?version=${encodeURIComponent(release.version)}`)}">Generate SSP Annex</a> <a class="button button-quiet" href="${officialSourceUrl(release.version, release.sourceUrl)}" rel="noopener noreferrer">Official source</a></p>`;
 
   const body = html`
 <nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="${r("releases/")}">Releases</a></li><li aria-current="page">${release.version}</li></ol></nav>
@@ -561,6 +577,386 @@ ${pager}`;
       : `ISM ${release.version}, the earliest tracked release.`,
     canonical: ctx.abs(releasePath(release.version)),
     body,
+  });
+}
+
+// ---------------------------------------------------------------- compare
+
+export function comparePage(ctx, data) {
+  const { releases } = data;
+  const depth = 1;
+  const r = (target) => rel(depth, target);
+  const newestFirst = [...releases].reverse();
+  const defaultTo = newestFirst[0]?.version ?? "";
+  const defaultFrom = newestFirst[1]?.version ?? defaultTo;
+
+  const optionList = (selected) =>
+    newestFirst.map(
+      (release) =>
+        html`<option value="${release.version}"${release.version === selected ? raw(" selected") : ""}>${release.version}${release.releaseDate ? ` (${formatDate(release.releaseDate)})` : ""} · ${num(release.controls.length)} controls</option>`,
+    );
+
+  const body = html`
+<h1>Compare ISM versions</h1>
+<p class="lede">Compare any two tracked Australian Information Security Manual releases side by side with word-level statement diffs and CSV export.</p>
+<noscript><p class="notice">Interactive version comparison needs JavaScript. You can still view <a href="${r("releases/")}">release-to-release change pages</a>.</p></noscript>
+<div id="compare-app" class="tool-stack" hidden>
+  <form id="compare-form" class="panel compare-controls" aria-label="Choose versions to compare">
+    <div class="compare-selectors">
+      <div class="field">
+        <label for="compare-from">From release</label>
+        <select id="compare-from" name="from">${optionList(defaultFrom)}</select>
+      </div>
+      <div class="compare-swap-wrap">
+        <button type="button" id="compare-swap" class="button button-quiet" aria-label="Swap from and to releases">Swap ⇄</button>
+      </div>
+      <div class="field">
+        <label for="compare-to">To release</label>
+        <select id="compare-to" name="to">${optionList(defaultTo)}</select>
+      </div>
+    </div>
+    <div class="compare-filters">
+      <div class="chip-group" role="group" aria-label="Filter by change status">
+        <button type="button" class="filter-chip" data-status="all" aria-pressed="true">All changes</button>
+        <button type="button" class="filter-chip" data-status="added" aria-pressed="false">Added</button>
+        <button type="button" class="filter-chip" data-status="changed" aria-pressed="false">Changed</button>
+        <button type="button" class="filter-chip" data-status="removed" aria-pressed="false">Removed</button>
+      </div>
+      <div class="compare-filter-inputs">
+        <label class="visually-hidden" for="compare-chapter">Filter by chapter</label>
+        <select id="compare-chapter" name="chapter"><option value="">All chapters</option></select>
+        <label class="visually-hidden" for="compare-q">Filter by control ID or keyword</label>
+        <input id="compare-q" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by ID or keyword…">
+      </div>
+    </div>
+  </form>
+
+  <ul class="stat-list" aria-label="Comparison summary">
+    <li><span id="stat-added" class="stat">–</span> added</li>
+    <li><span id="stat-changed" class="stat">–</span> changed</li>
+    <li><span id="stat-removed" class="stat">–</span> removed</li>
+    <li><span id="stat-unchanged" class="stat">–</span> unchanged</li>
+  </ul>
+
+  <div class="results-bar">
+    <p id="compare-status" class="results-status" role="status" aria-live="polite">Loading releases…</p>
+    <button type="button" id="compare-download-csv" class="button" disabled>Download diff CSV</button>
+  </div>
+  <p id="compare-legend" class="diff-legend muted" hidden>In statement diffs, <del>removed words</del> are struck through and <ins>added words</ins> are underlined.</p>
+  <ul id="compare-results" class="change-list"></ul>
+  <button type="button" id="compare-show-more" class="button show-more" hidden>Show more</button>
+</div>`;
+
+  return layout(ctx, {
+    depth,
+    nav: "compare",
+    title: "Compare ISM versions",
+    description: `Compare controls between any two of the ${releases.length} tracked ASD ISM releases.`,
+    canonical: ctx.abs("compare/"),
+    body,
+    scripts: [{ src: "compare.js", module: true }],
+  });
+}
+
+// ---------------------------------------------------------------- ssp annex
+
+export function sspPage(ctx, data) {
+  const { releases, latest, chapters } = data;
+  const depth = 1;
+  const r = (target) => rel(depth, target);
+  const newestFirst = [...releases].reverse();
+
+  const body = html`
+<h1>SSP Annex generator</h1>
+<p class="lede">Generate an ASD-aligned System Security Plan (SSP) Annex spreadsheet (<code>.xlsx</code> or <code>.csv</code>) directly in your browser from any tracked ISM release, tailored to your system classification, Essential Eight target and scope.</p>
+<noscript><p class="notice">Interactive SSP Annex generation needs JavaScript. You can still <a href="${r("controls/")}">browse all controls in ${latest.version}</a>.</p></noscript>
+<div id="ssp-app" class="workbench" hidden>
+  <form id="ssp-form" class="filters" aria-label="SSP Annex scope and metadata">
+    <div class="field">
+      <label for="ssp-version">ISM release</label>
+      <select id="ssp-version" name="version">
+        ${newestFirst.map(
+          (release) =>
+            html`<option value="${release.version}"${release.version === latest.version ? raw(" selected") : ""}>${release.version}${release.releaseDate ? ` (${formatDate(release.releaseDate)})` : ""}</option>`,
+        )}
+      </select>
+    </div>
+    <div class="field">
+      <label for="ssp-system">System name</label>
+      <input id="ssp-system" name="system" type="text" maxlength="120" placeholder="e.g. Corporate Cloud Platform">
+    </div>
+    <div class="field">
+      <label for="ssp-owner">Default responsibility / owner</label>
+      <input id="ssp-owner" name="owner" type="text" maxlength="120" placeholder="e.g. System Owner (or leave blank)">
+    </div>
+    <div class="field">
+      <label for="ssp-mode">Selection mode</label>
+      <select id="ssp-mode" name="mode">
+        <option value="baseline" selected>Full baseline (all matching controls)</option>
+        <option value="relevant">Relevant to system boundary (top 50)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ssp-boundary">System boundary / scope</label>
+      <textarea id="ssp-boundary" name="boundary" rows="3" maxlength="2000" placeholder="Describe the system, hosting, users and data flows (included on the Info sheet and used for relevance ranking)."></textarea>
+    </div>
+    <fieldset class="field">
+      <legend>Classification applicability</legend>
+      ${CLASSIFICATIONS.map(
+        (c) => html`<label class="check"><input type="checkbox" name="class" value="${c.code}"> ${c.label} (${c.code})</label>`,
+      )}
+      <p class="hint">Leave unchecked to include all classifications.</p>
+    </fieldset>
+    <fieldset class="field">
+      <legend>Essential Eight</legend>
+      ${ESSENTIAL_EIGHT.map(
+        (level) => html`<label class="check"><input type="checkbox" name="e8" value="${level}"> ${level}</label>`,
+      )}
+    </fieldset>
+    <div class="field">
+      <label for="ssp-chapter">Chapter / Guideline</label>
+      <select id="ssp-chapter" name="chapter">
+        <option value="">All chapters</option>
+        ${chapters.map((chapter) => html`<option value="${chapter.name}">${chapter.name}</option>`)}
+      </select>
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="ssp-principles" name="principles" checked> Include Cyber Security Principles sheet</label>
+    </div>
+    <div class="filter-actions">
+      <button type="button" id="ssp-reset" class="button button-quiet">Reset scope</button>
+    </div>
+  </form>
+
+  <div class="results-region">
+    <ul class="stat-list" aria-label="Selected SSP Annex summary">
+      <li><span id="ssp-stat-controls" class="stat">–</span> security controls</li>
+      <li><span id="ssp-stat-principles" class="stat">–</span> principles</li>
+      <li><span id="ssp-stat-chapters" class="stat">–</span> chapters</li>
+    </ul>
+    <div class="results-bar">
+      <p id="ssp-status" class="results-status" role="status" aria-live="polite">Loading controls…</p>
+      <div class="export-actions">
+        <button type="button" id="ssp-download-xlsx" class="button" disabled>Download SSP Annex (.xlsx)</button>
+        <button type="button" id="ssp-download-csv" class="button button-quiet" disabled>Download CSV</button>
+      </div>
+    </div>
+    <p class="muted small">The <code>.xlsx</code> workbook follows ASD's official System Security Plan Annex Template (<code>Info</code>, <code>Principles</code>, and <code>Controls</code> sheets with Responsibility, Implementation Status, Implementation Source, Assessment Outcome and Assessment Comments columns). Want to complete an IRAP assessment directly in the browser? <a href="${r("irap/")}">Open the IRAP Workbench</a>.</p>
+    <ol id="ssp-results" class="result-list"></ol>
+    <button type="button" id="ssp-show-more" class="button show-more" hidden>Show more</button>
+  </div>
+</div>`;
+
+  return layout(ctx, {
+    depth,
+    nav: "ssp",
+    title: "SSP Annex generator",
+    description: `Generate an ASD-aligned System Security Plan (SSP) Annex (.xlsx or .csv) from ISM ${latest.version} or any tracked release.`,
+    canonical: ctx.abs("ssp/"),
+    body,
+    scripts: [{ src: "ssp.js", module: true }],
+  });
+}
+
+// ---------------------------------------------------------------- irap workbench
+
+export function irapPage(ctx, data) {
+  const { releases, latest } = data;
+  const depth = 1;
+  const r = (target) => rel(depth, target);
+  const newestFirst = [...releases].reverse();
+
+  const body = html`
+<h1>IRAP Assessment Workbench</h1>
+<p class="lede">Conduct an ASD Information Security Manual (ISM) IRAP assessment directly in your browser. All data stays strictly on your device — auto-saved locally, exportable as JSON to share or re-import anytime, and exportable as a completed ASD SSP Annex (<code>.xlsx</code> or <code>.csv</code>).</p>
+<noscript><p class="notice">The interactive IRAP Workbench needs JavaScript. You can still <a href="${r("controls/")}">browse every control in ${latest.version}</a>.</p></noscript>
+
+<div id="irap-app" class="tool-stack" hidden>
+  <section id="irap-dropzone" class="panel irap-toolbar" aria-label="Save, import and export assessment">
+    <div class="irap-toolbar-actions">
+      <button type="button" id="irap-export-json" class="button">Export JSON</button>
+      <button type="button" id="irap-import-json" class="button button-quiet">Import JSON</button>
+      <input id="irap-import-file" type="file" accept=".json,application/json" hidden>
+      <button type="button" id="irap-export-xlsx" class="button button-quiet" disabled>Export SSP Annex (.xlsx)</button>
+      <button type="button" id="irap-export-csv" class="button button-quiet" disabled>Export CSV</button>
+      <button type="button" id="irap-clear" class="button button-quiet button-danger">New assessment</button>
+    </div>
+    <p class="irap-toolbar-meta small muted">
+      <span><strong>Private &amp; local:</strong> nothing is uploaded to any server. Drop an exported <code>.json</code> file here to resume.</span>
+      <span id="irap-save-status" role="status" aria-live="polite">Ready</span>
+    </p>
+  </section>
+
+  <p id="irap-notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+  <section class="panel irap-progress-panel" aria-label="Assessment progress">
+    <div class="irap-progress-head">
+      <strong id="irap-progress-label">Loading controls…</strong>
+      <progress id="irap-progress-bar" max="100" value="0"></progress>
+    </div>
+    <ul class="stat-list irap-stats">
+      <li class="stat-effective"><span id="irap-stat-effective" class="stat">0</span> Effective</li>
+      <li class="stat-alternate"><span id="irap-stat-alternate" class="stat">0</span> Alternate</li>
+      <li class="stat-ineffective"><span id="irap-stat-ineffective" class="stat">0</span> Ineffective</li>
+      <li class="stat-novis"><span id="irap-stat-novis" class="stat">0</span> No visibility</li>
+      <li class="stat-na"><span id="irap-stat-na" class="stat">0</span> Not applicable</li>
+      <li><span id="irap-stat-remaining" class="stat">0</span> Remaining</li>
+    </ul>
+  </section>
+
+  <div class="workbench">
+    <form class="filters" aria-label="IRAP assessment profile and scope">
+      <div class="field">
+        <label for="irap-version">ISM release</label>
+        <select id="irap-version" name="version">
+          ${newestFirst.map(
+            (release) =>
+              html`<option value="${release.version}"${release.version === latest.version ? raw(" selected") : ""}>${release.version}${release.releaseDate ? ` (${formatDate(release.releaseDate)})` : ""}</option>`,
+          )}
+        </select>
+        <p class="hint">Switching releases keeps your existing control assessments intact.</p>
+      </div>
+      <div class="field">
+        <label for="irap-system">System name</label>
+        <input id="irap-system" type="text" maxlength="160" placeholder="e.g. Agency Cloud Platform">
+      </div>
+      <div class="field">
+        <label for="irap-owner">System owner / agency</label>
+        <input id="irap-owner" type="text" maxlength="160" placeholder="e.g. Chief Information Officer">
+      </div>
+      <div class="field">
+        <label for="irap-assessor">IRAP assessor</label>
+        <input id="irap-assessor" type="text" maxlength="160" placeholder="Name / organisation">
+      </div>
+      <div class="field">
+        <label for="irap-stage">Assessment stage</label>
+        <select id="irap-stage">
+          ${ASSESSMENT_STAGES.map(
+            (stage, idx) => html`<option value="${stage}"${idx === 1 ? raw(" selected") : ""}>${stage}</option>`,
+          )}
+        </select>
+      </div>
+      <fieldset class="field">
+        <legend>Target classification</legend>
+        ${CLASSIFICATIONS.map(
+          (c) => html`<label class="check"><input type="checkbox" name="irap-class" value="${c.code}"> ${c.label} (${c.code})</label>`,
+        )}
+        <p class="hint">Leave unchecked to scope all classifications.</p>
+      </fieldset>
+      <fieldset class="field">
+        <legend>Essential Eight filter</legend>
+        ${ESSENTIAL_EIGHT.map(
+          (level) => html`<label class="check"><input type="checkbox" name="irap-e8" value="${level}"> ${level}</label>`,
+        )}
+      </fieldset>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="irap-principles" checked> Include Cyber Security Principles</label>
+      </div>
+      <div class="field">
+        <label for="irap-boundary">System boundary / scope</label>
+        <textarea id="irap-boundary" rows="3" maxlength="4000" placeholder="Define the assessment boundary, hosting environment, data classification and exclusions."></textarea>
+      </div>
+    </form>
+
+    <div class="results-region">
+      <div class="panel irap-filters-bar">
+        <div class="chip-group" role="group" aria-label="Quick view">
+          <button type="button" class="filter-chip" data-preset="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-chip" data-preset="unassessed" aria-pressed="false">Unassessed</button>
+          <button type="button" class="filter-chip" data-preset="assessed" aria-pressed="false">Assessed</button>
+          <button type="button" class="filter-chip" data-preset="findings" aria-pressed="false">Findings</button>
+        </div>
+        <div class="irap-filter-grid">
+          <label class="visually-hidden" for="irap-filter-q">Search controls and notes</label>
+          <input id="irap-filter-q" type="search" autocomplete="off" spellcheck="false" placeholder="Search ID, text or comments…">
+          <label class="visually-hidden" for="irap-filter-chapter">Chapter</label>
+          <select id="irap-filter-chapter"><option value="">All chapters</option></select>
+          <label class="visually-hidden" for="irap-filter-outcome">Assessment outcome</label>
+          <select id="irap-filter-outcome">
+            <option value="">All outcomes</option>
+            ${ASSESSMENT_OUTCOMES.map((o) => html`<option value="${o}">${o}</option>`)}
+          </select>
+          <label class="visually-hidden" for="irap-filter-impl">Implementation status</label>
+          <select id="irap-filter-impl">
+            <option value="">All implementation statuses</option>
+            ${IMPLEMENTATION_STATUSES.map((s) => html`<option value="${s}">${s}</option>`)}
+          </select>
+          <label class="visually-hidden" for="irap-filter-risk">Risk rating</label>
+          <select id="irap-filter-risk">
+            <option value="">All risk ratings</option>
+            ${RISK_RATINGS.map((rating) => html`<option value="${rating}">Risk: ${rating}</option>`)}
+          </select>
+          <button type="button" id="irap-filter-reset" class="button button-quiet">Clear filters</button>
+        </div>
+      </div>
+
+      <details class="panel irap-bulk">
+        <summary>Bulk update currently filtered controls (<span id="irap-bulk-count">0</span>)</summary>
+        <p class="muted small">Useful for marking an entire chapter (such as physical media or telephony in a cloud-only system) Not Applicable or Inherited in one step. Only filled fields are applied.</p>
+        <div class="irap-fields">
+          <label class="irap-field">
+            <span class="irap-field-label">Implementation status</span>
+            <select id="irap-bulk-impl" class="irap-select">
+              <option value="">(Leave unchanged)</option>
+              ${IMPLEMENTATION_STATUSES.map((s) => html`<option value="${s}">${s}</option>`)}
+            </select>
+          </label>
+          <label class="irap-field">
+            <span class="irap-field-label">Assessment outcome</span>
+            <select id="irap-bulk-outcome" class="irap-select">
+              <option value="">(Leave unchanged)</option>
+              ${ASSESSMENT_OUTCOMES.map((o) => html`<option value="${o}">${o}</option>`)}
+            </select>
+          </label>
+          <label class="irap-field">
+            <span class="irap-field-label">Risk rating</span>
+            <select id="irap-bulk-risk" class="irap-select">
+              <option value="">(Leave unchanged)</option>
+              ${RISK_RATINGS.map((rating) => html`<option value="${rating}">${rating}</option>`)}
+            </select>
+          </label>
+          <label class="irap-field">
+            <span class="irap-field-label">Responsibility</span>
+            <input id="irap-bulk-resp" class="irap-input" type="text" maxlength="160" list="irap-resp-list" placeholder="(Leave unchanged)">
+          </label>
+          <label class="irap-field">
+            <span class="irap-field-label">Implementation source</span>
+            <input id="irap-bulk-source" class="irap-input" type="text" maxlength="160" list="irap-src-list" placeholder="(Leave unchanged)">
+          </label>
+          <label class="irap-field irap-field-wide">
+            <span class="irap-field-label">Shared comment / justification</span>
+            <input id="irap-bulk-comment" class="irap-input" type="text" maxlength="2000" placeholder="(Leave unchanged)">
+          </label>
+        </div>
+        <p class="actions">
+          <button type="button" id="irap-bulk-apply" class="button" disabled>Apply to filtered controls</button>
+        </p>
+      </details>
+
+      <div class="results-bar">
+        <p id="irap-list-status" class="results-status" role="status" aria-live="polite">Loading controls…</p>
+      </div>
+      <ol id="irap-results" class="result-list"></ol>
+      <button type="button" id="irap-show-more" class="button show-more" hidden>Show more</button>
+    </div>
+  </div>
+</div>
+
+<datalist id="irap-resp-list">
+  ${DEFAULT_RESPONSIBILITIES.map((item) => html`<option value="${item}"></option>`)}
+</datalist>
+<datalist id="irap-src-list">
+  ${IMPLEMENTATION_SOURCES.map((item) => html`<option value="${item}"></option>`)}
+</datalist>`;
+
+  return layout(ctx, {
+    depth,
+    nav: "irap",
+    title: "IRAP Assessment Workbench",
+    description: `Conduct an in-browser ASD ISM ${latest.version} IRAP assessment with private local saving, JSON export/re-import and ASD SSP Annex (.xlsx) export.`,
+    canonical: ctx.abs("irap/"),
+    body,
+    scripts: [{ src: "irap.js", module: true }],
   });
 }
 
@@ -626,12 +1022,12 @@ export function aboutPage(ctx, data) {
 
 <h2>Data sources</h2>
 <ul>
-  <li><strong>ISM controls:</strong> the ASD ISM OSCAL catalogue published as tagged releases at <a href="https://github.com/AustralianCyberSecurityCentre/ism-oscal" rel="noopener noreferrer">AustralianCyberSecurityCentre/ism-oscal</a>. ${plural(ctx.releaseCount, "release")} are tracked, from ${data.oldestVersion} to ${ctx.latestVersion}.</li>
+  <li><strong>ISM controls:</strong> ASD ISM OSCAL releases from <a href="https://github.com/AustralianCyberSecurityCentre/ism-oscal" rel="noopener noreferrer">AustralianCyberSecurityCentre/ism-oscal</a> and <a href="https://www.cyber.gov.au/ism/oscal" rel="noopener noreferrer">cyber.gov.au/ism/oscal</a>, plus provisional monthly releases from <a href="https://www.cyber.gov.au/ism" rel="noopener noreferrer">cyber.gov.au/ism</a> when ASD publishes an ISM update ahead of the OSCAL tag. ${plural(ctx.releaseCount, "release")} are tracked, from ${data.oldestVersion} to ${ctx.latestVersion}.</li>
   <li><strong>Alerts and advisories:</strong> the Cyber.gov.au alerts and advisories listing and RSS feeds${data.advisoryFeeds.length ? ` (${data.advisoryFeeds.join(", ")})` : ""}.</li>
 </ul>
 
 <h2>Update cadence</h2>
-<p>A nightly GitHub Action syncs the ISM OSCAL releases and Cyber.gov.au advisories, rebuilds this site and publishes it to GitHub Pages. Each page footer shows when the data was last synced and when the site was built.</p>
+<p>A nightly GitHub Action checks both the ASD ISM OSCAL mirror and Cyber.gov.au for new ISM releases and advisories, upgrades provisional monthly snapshots automatically once the official OSCAL tag lands, rebuilds this site and publishes it to GitHub Pages. Each page footer shows when the data was last synced and when the site was built.</p>
 
 <h2>Static API</h2>
 <p>Every file below is plain JSON served from this site, so you can use it from scripts without authentication. Paths are relative to the site root.</p>
@@ -639,6 +1035,7 @@ export function aboutPage(ctx, data) {
   <div><dt><a href="${r("api/status.json")}"><code>api/status.json</code></a></dt><dd>Latest version, counts and freshness timestamps.</dd></div>
   <div><dt><a href="${r("api/releases.json")}"><code>api/releases.json</code></a></dt><dd>All tracked releases with added, changed and removed counts.</dd></div>
   <div><dt><code>api/releases/&lt;version&gt;/changes.json</code></dt><dd>Changes in a release compared with its predecessor, e.g. <a href="${r(`api/releases/${ctx.latestVersion}/changes.json`)}"><code>${ctx.latestVersion}</code></a>.</dd></div>
+  <div><dt><code>data/releases/&lt;version&gt;.json</code></dt><dd>Compact control catalogue for any tracked release (used by <a href="${r("compare/")}">Compare</a> and <a href="${r("ssp/")}">SSP Annex</a>).</dd></div>
   <div><dt><a href="${r("api/controls.json")}"><code>api/controls.json</code></a></dt><dd>Every control in the latest release.</dd></div>
   <div><dt><code>api/controls/&lt;ID&gt;.json</code></dt><dd>A control's latest text (or <code>null</code> if removed) and its full history, e.g. <a href="${r(`api/controls/${data.exampleControlId}.json`)}"><code>${data.exampleControlId}</code></a>.</dd></div>
   <div><dt><a href="${r("api/advisories.json")}"><code>api/advisories.json</code></a></dt><dd>Archived ACSC alerts and advisories.</dd></div>
@@ -646,7 +1043,7 @@ export function aboutPage(ctx, data) {
 </dl>
 
 <h2>Full workbench</h2>
-<p>This site is the read-only public edition. The <a href="${REPO_URL}" rel="noopener noreferrer">ISM Search repository</a> also contains a local-first Docker workbench with Meilisearch search, natural-language answers over the controls with Ollama, release comparison, System Security Plan CSV generation and policy drafting. Run it with <code>docker compose up --build</code>.</p>
+<p>This site includes client-side search, <a href="${r("compare/")}">version comparison</a>, an <a href="${r("irap/")}">in-browser IRAP Assessment Workbench</a> (with JSON export/re-import and completed SSP Annex export), and <a href="${r("ssp/")}">blank SSP Annex generation</a> with no server required. The <a href="${REPO_URL}" rel="noopener noreferrer">ISM Search repository</a> also contains a local-first Docker workbench adding Meilisearch search, natural-language answers over controls with Ollama, and policy drafting. Run it with <code>docker compose up --build</code>.</p>
 </div>`;
   return layout(ctx, {
     depth,
@@ -668,6 +1065,9 @@ export function notFoundPage(ctx) {
 <ul class="link-list">
   <li><a href="./">Search ISM controls</a></li>
   <li><a href="controls/">Browse all controls by chapter</a></li>
+  <li><a href="compare/">Compare ISM versions</a></li>
+  <li><a href="irap/">IRAP Assessment Workbench</a></li>
+  <li><a href="ssp/">Generate an SSP Annex</a></li>
   <li><a href="releases/">ISM releases</a></li>
 </ul>
 <p class="muted small">Looking for a control? Addresses like <code>controls/ISM-1234/</code> link straight to it.</p>`;

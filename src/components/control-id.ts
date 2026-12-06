@@ -32,7 +32,10 @@ export function controlHref(controlId: string) {
   return `/controls/${encodeURIComponent(controlId)}`;
 }
 
-export function oscalSourceUrl(version: string) {
+export function oscalSourceUrl(version: string, sourceUrl?: string | null) {
+  if (sourceUrl && /^https:\/\/(?:www\.)?cyber\.gov\.au\//i.test(sourceUrl)) {
+    return sourceUrl;
+  }
   return `https://github.com/AustralianCyberSecurityCentre/ism-oscal/blob/${encodeURIComponent(version)}/ISM_catalog.json`;
 }
 
