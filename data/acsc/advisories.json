@@ -5,9 +5,42 @@
     "https://www.cyber.gov.au/rss/alerts",
     "https://www.cyber.gov.au/rss/advisories"
   ],
-  "fetchedAt": "2026-12-09T03:51:55.102Z",
-  "count": 47,
+  "fetchedAt": "2026-12-10T07:47:16.076Z",
+  "count": 49,
   "advisories": [
+    {
+      "objectID": "alert_australian-businesses-targeted-with-fake-it-support-calls",
+      "title": "Australian businesses targeted with fake IT support calls",
+      "summary": "Alert on malicious cyber actors impersonating IT support through Microsoft Teams to gain remote access and steal organisational data in under 10 minutes.",
+      "href": "https://www.cyber.gov.au/alert/australian-businesses-targeted-with-fake-it-support-calls",
+      "published": "2026-12-10",
+      "date": "10 Dec 2026",
+      "firstSeenAt": "2026-12-10T07:47:16.076Z",
+      "type": "Alert",
+      "severity": "Critical",
+      "audiences": [
+        "Small and medium business",
+        "Large organisations and critical infrastructure",
+        "Government"
+      ],
+      "source": "Cyber.gov.au RSS"
+    },
+    {
+      "objectID": "alert_critical-vulnerability-in-microsoft-net-framework",
+      "title": "Critical vulnerability in Microsoft .NET Framework",
+      "summary": "Critical vulnerability in Microsoft’s .NET Framework (CVE-2026-142748) that could allow remote code execution on vulnerable web services.",
+      "href": "https://www.cyber.gov.au/alert/critical-vulnerability-in-microsoft-net-framework",
+      "published": "2026-12-10",
+      "date": "10 Dec 2026",
+      "firstSeenAt": "2026-12-10T07:47:16.076Z",
+      "type": "Alert",
+      "severity": "Critical",
+      "audiences": [
+        "Small and medium business",
+        "Government"
+      ],
+      "source": "Cyber.gov.au RSS"
+    },
     {
       "objectID": "advisory_recent-experiences-of-ai-enabled-offensive-security-tools",
       "title": "Recent experiences of AI-enabled offensive security tools",
