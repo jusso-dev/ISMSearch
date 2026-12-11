@@ -5,9 +5,26 @@
     "https://www.cyber.gov.au/rss/alerts",
     "https://www.cyber.gov.au/rss/advisories"
   ],
-  "fetchedAt": "2026-12-10T07:47:16.076Z",
-  "count": 49,
+  "fetchedAt": "2026-12-11T09:20:11.948Z",
+  "count": 50,
   "advisories": [
+    {
+      "objectID": "alert_further-critical-vulnerabilities-in-microsoft-web-applications",
+      "title": "Further critical vulnerabilities in Microsoft web applications",
+      "summary": "ASD’s ACSC is aware of two additional vulnerabilities impacting Microsoft web applications and recommends urgent action.",
+      "href": "https://www.cyber.gov.au/alert/further-critical-vulnerabilities-in-microsoft-web-applications",
+      "published": "2026-12-11",
+      "date": "11 Dec 2026",
+      "firstSeenAt": "2026-12-11T09:20:11.948Z",
+      "type": "Alert",
+      "severity": "Critical",
+      "audiences": [
+        "Small and medium business",
+        "Large organisations and critical infrastructure",
+        "Government"
+      ],
+      "source": "Cyber.gov.au RSS"
+    },
     {
       "objectID": "alert_australian-businesses-targeted-with-fake-it-support-calls",
       "title": "Australian businesses targeted with fake IT support calls",
