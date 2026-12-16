@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- base: shared settings -------------------------------------------------------
-FROM node:26.14.0-bookworm-slim AS base
+FROM node:26.15.0-bookworm-slim AS base
 ENV NEXT_TELEMETRY_DISABLED=1 \
     PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH
