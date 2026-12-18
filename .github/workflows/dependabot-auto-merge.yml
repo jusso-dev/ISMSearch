@@ -55,4 +55,44 @@ jobs:
             exit 0
           fi
 
-          gh pr merge "$pr" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+          # Wait briefly if GitHub is still computing mergeability after another PR merged.
+          mergeable=""
+          merge_state=""
+          for _ in 1 2 3 4 5 6; do
+            IFS=$'\t' read -r state head_oid mergeable merge_state < <(
+              gh pr view "$pr" --json state,headRefOid,mergeable,mergeStateStatus \
+                --jq '[.state, .headRefOid, .mergeable, .mergeStateStatus] | @tsv'
+            )
+            if [ "$state" != "OPEN" ] || [ "$head_oid" != "$HEAD_SHA" ]; then
+              echo "PR #$pr is no longer open at $HEAD_SHA (state=$state); nothing to merge."
+              exit 0
+            fi
+            if [ "$mergeable" != "UNKNOWN" ] && [ "$merge_state" != "UNKNOWN" ]; then
+              break
+            fi
+            sleep 5
+          done
+
+          if [ "$mergeable" = "CONFLICTING" ] || [ "$merge_state" = "DIRTY" ]; then
+            echo "PR #$pr has merge conflicts against main; waiting for Dependabot to rebase it."
+            exit 0
+          fi
+
+          if ! merge_out=$(gh pr merge "$pr" --squash --delete-branch --match-head-commit "$HEAD_SHA" 2>&1); then
+            echo "$merge_out"
+            IFS=$'\t' read -r state head_oid mergeable merge_state < <(
+              gh pr view "$pr" --json state,headRefOid,mergeable,mergeStateStatus \
+                --jq '[.state, .headRefOid, .mergeable, .mergeStateStatus] | @tsv'
+            )
+            if [ "$state" != "OPEN" ] || [ "$head_oid" != "$HEAD_SHA" ]; then
+              echo "PR #$pr already updated or merged (state=$state); nothing left to do."
+              exit 0
+            fi
+            if [ "$mergeable" = "CONFLICTING" ] || [ "$merge_state" = "DIRTY" ] \
+              || printf '%s' "$merge_out" | grep -qiE 'not mergeable|merge conflicts'; then
+              echo "PR #$pr became conflicting against main; waiting for Dependabot to rebase it."
+              exit 0
+            fi
+            exit 1
+          fi
+          echo "$merge_out"
