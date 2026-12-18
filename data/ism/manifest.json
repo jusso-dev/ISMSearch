@@ -1,16 +1,15 @@
 {
-  "generatedAt": "2026-12-05T23:34:34.675Z",
+  "generatedAt": "2026-12-18T22:34:56.647Z",
   "source": "AustralianCyberSecurityCentre/ism-oscal",
   "rssFeed": "https://www.cyber.gov.au/rss/news",
   "releases": [
     {
-      "version": "v2026.12.2",
-      "release": "2026.12.2",
+      "version": "v2026.12.18",
+      "release": "2026.12.18",
       "title": "Information security manual",
-      "sourceUrl": "https://www.cyber.gov.au/ism/2026-12",
+      "sourceUrl": "https://www.cyber.gov.au/ism/oscal/v2026.12.18/artifacts/ISM_catalog.json",
       "count": 1228,
-      "syncedAt": "2026-12-05T23:34:34.666Z",
-      "sourceType": "cyber-ssp-annex"
+      "syncedAt": "2026-12-18T22:34:56.312Z"
     },
     {
       "version": "v2026.09.4",
