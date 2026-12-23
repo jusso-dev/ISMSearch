@@ -5,9 +5,27 @@
     "https://www.cyber.gov.au/rss/alerts",
     "https://www.cyber.gov.au/rss/advisories"
   ],
-  "fetchedAt": "2026-12-22T23:24:57.974Z",
+  "fetchedAt": "2026-12-23T23:21:37.962Z",
   "count": 51,
   "advisories": [
+    {
+      "objectID": "alert_email-scammers-impersonating-asds-acsc",
+      "title": "Scammers impersonating the ASD's ACSC",
+      "summary": "Alert on phishing emails and calls impersonating ASD’s ACSC. Stay vigilant and do not open suspicious links or attachments, or give away personal information.",
+      "href": "https://www.cyber.gov.au/alert/email-scammers-impersonating-asds-acsc",
+      "published": "2026-12-23",
+      "date": "23 Dec 2026",
+      "firstSeenAt": "2026-05-11T06:30:00.571Z",
+      "type": "Alert",
+      "severity": "Medium",
+      "audiences": [
+        "Individuals and families",
+        "Small and medium business",
+        "Large organisations and critical infrastructure",
+        "Government"
+      ],
+      "source": "Cyber.gov.au RSS"
+    },
     {
       "objectID": "alert_multiple-vulnerabilities-in-cisco-secure-firewall-asa-and-ftd",
       "title": "Multiple vulnerabilities in Cisco Secure Firewall ASA and FTD",
@@ -787,24 +805,6 @@
       "type": "Alert",
       "severity": "Critical",
       "audiences": [
-        "Small and medium business",
-        "Large organisations and critical infrastructure",
-        "Government"
-      ],
-      "source": "Cyber.gov.au RSS"
-    },
-    {
-      "objectID": "alert_email-scammers-impersonating-asds-acsc",
-      "title": "Scammers impersonating the ASD's ACSC",
-      "summary": "Scammers are impersonating the ASD's ACSC sending out phishing emails to the public with the email content suggesting to download a malicious antivirus program.",
-      "href": "https://www.cyber.gov.au/alert/email-scammers-impersonating-asds-acsc",
-      "published": "2025-06-13",
-      "date": "13 Jun 2025",
-      "firstSeenAt": "2026-05-11T06:30:00.571Z",
-      "type": "Alert",
-      "severity": "Medium",
-      "audiences": [
-        "Individuals and families",
         "Small and medium business",
         "Large organisations and critical infrastructure",
         "Government"
