@@ -53,6 +53,7 @@
   "packageManager": "pnpm@10.33.0",
   "pnpm": {
     "overrides": {
+      "minimatch@>=7.0.0 <11.0.31": "11.0.31",
       "postcss": "8.5.34"
     },
     "ignoredBuiltDependencies": [
